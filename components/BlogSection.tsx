@@ -95,22 +95,23 @@ const itemVariants = {
 };
 
 const BlogSection = () => {
-  // The static posts stay up when the blog API is unavailable or has no posts yet.
-  const [blogs, setBlogs] = useState(staticBlogs);
+  // Admin blogs come first; the original static posts always stay in the list.
+  const [blogs, setBlogs] = useState<Array<Omit<(typeof staticBlogs)[number], "id"> & { id: string | number }>>(staticBlogs);
 
   useEffect(() => {
     getBlogs()
       .then((data) => {
         if (data.results.length === 0) return;
-        setBlogs(data.results.slice(0, 6).map((blog) => ({
-          id: blog.id,
+        const apiBlogs = data.results.map((blog) => ({
+          id: `api-${blog.id}`,
           title: blog.title,
           excerpt: blog.excerpt,
           image: mediaUrl(blog.cover_image) || "/images/carousel1.jpg",
           date: formatBlogDate(blog),
           category: blog.category,
           link: `/blog/${blog.slug}`,
-        })));
+        }));
+        setBlogs([...apiBlogs, ...staticBlogs].slice(0, 6));
       })
       .catch((error) => console.error("Failed to load blogs", error));
   }, []);
