@@ -1,12 +1,15 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Calendar } from "lucide-react";
 import Link from "next/link";
 import Navbar from "@/components/navbar"
 import Footer from "@/components/footer"
+import { getBlogs, formatBlogDate } from "@/services/blogService"
+import { mediaUrl } from "@/lib/media"
 
-const blogs = [
+const staticBlogs = [
   {
     id: 1,
     title:
@@ -96,6 +99,26 @@ const itemVariants = {
 };
 
 const BlogIndex = () => {
+  // The static posts stay up when the blog API is unavailable or has no posts yet.
+  const [blogs, setBlogs] = useState(staticBlogs);
+
+  useEffect(() => {
+    getBlogs()
+      .then((data) => {
+        if (data.results.length === 0) return;
+        setBlogs(data.results.map((blog) => ({
+          id: blog.id,
+          title: blog.title,
+          excerpt: blog.excerpt,
+          image: mediaUrl(blog.cover_image) || "/images/carousel1.jpg",
+          date: formatBlogDate(blog),
+          category: blog.category,
+          slug: `/blog/${blog.slug}`,
+        })));
+      })
+      .catch((error) => console.error("Failed to load blogs", error));
+  }, []);
+
   return (
     <div className="min-h-screen bg-white text-[#051036] flex flex-col">
         <Navbar />

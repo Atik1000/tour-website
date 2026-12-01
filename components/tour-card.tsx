@@ -2,12 +2,13 @@ import { TourPlan } from "@/services/tourService"
 import { Heart } from "lucide-react"
 import { useState } from "react"
 import Link from "next/link"
+import { mediaUrl } from "@/lib/media"
 
 export default function TourCard({ tour }: { tour: TourPlan }) {
   const [isFavorite, setIsFavorite] = useState(false)
 
   // Use first image or placeholder
-  const imageUrl = tour.images && tour.images.length > 0 ? tour.images[0].file : "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=400&h=300&fit=crop"
+  const imageUrl = tour.images && tour.images.length > 0 ? mediaUrl(tour.images[0].file) : "https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=400&h=300&fit=crop"
 
   return (
     <Link href={`/tour/${tour.id}`}>

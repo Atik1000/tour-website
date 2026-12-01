@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react"
 import Navbar from "@/components/navbar"
 import Footer from "@/components/footer"
-import { getCart, createBooking, BookingPayload, TravelerDetail } from "@/services/tourService"
+import { getCart, getTourById, createBooking, BookingPayload, TravelerDetail } from "@/services/tourService"
+import { getStoredCartIds, releaseCartItems, splitExpiredCartItems } from "@/lib/cart"
+import { useAppDispatch } from "@/lib/hooks"
+import { fetchCartCount } from "@/lib/features/cart/cartSlice"
 
 import { isLoggedIn, getUserProfile, updateUserProfile, profileWhatsApp } from "@/services/authService"
 import { BookingSuccess } from "@/components/booking-success"
@@ -36,11 +39,26 @@ import { countries } from "@/lib/countries"
 import { WhatsAppInput, parseWhatsApp, findCountry } from "@/components/whatsapp-input"
 
 
+const EXPIRED_CART_MESSAGE = "Some items in your cart were held for more than 30 minutes and have been released. Please review your cart before booking."
+
+type TicketCounts = { num_adults: number; num_youth: number; num_children: number; num_infants: number; tour_plan: number }
+
+// One traveler per ticket, item by item, in the order the dashboard reads them
+// back from traveler_details: adults, youth, children, infants.
+async function travelerLabelsFor(items: TicketCounts[]): Promise<string[]> {
+    const titles = await Promise.all(items.map(item => getTourById(item.tour_plan).then(tour => tour.title).catch(() => "")))
+    return items.flatMap((item, i) => (
+        [["Adult", item.num_adults], ["Youth", item.num_youth], ["Child", item.num_children], ["Infant", item.num_infants]] as const
+    ).flatMap(([category, count]) => Array.from({ length: count || 0 }, (_, n) =>
+        titles[i] ? `${titles[i]} — ${category} ${n + 1}` : `${category} ${n + 1}`
+    )))
+}
+
 export default function CheckoutPage() {
+    const dispatch = useAppDispatch()
     const [loading, setLoading] = useState(true)
     const [loggedIn, setLoggedIn] = useState(false)
     const [step, setStep] = useState(1) // 1: Contact Info (Guest), 2: Traveler Details
-    const [totalAdults, setTotalAdults] = useState(0)
     const [openCountry, setOpenCountry] = useState(false)
 
     const [isBookNow, setIsBookNow] = useState(false)
@@ -72,6 +90,9 @@ export default function CheckoutPage() {
     })
 
     const [travelerDetails, setTravelerDetails] = useState<TravelerDetail[]>([])
+    const [travelerLabels, setTravelerLabels] = useState<string[]>([])
+    // Cart item ids in the order their travelers were laid out
+    const [cartItemOrder, setCartItemOrder] = useState<number[]>([])
     // WhatsApp number saved on the signed-in account, to tell whether checkout changed it.
     const [profilePhone, setProfilePhone] = useState("")
     const [savingContact, setSavingContact] = useState(false)
@@ -124,12 +145,11 @@ export default function CheckoutPage() {
                 setIsBookNow(true)
                 bookNowMode = true
 
-                // Set adults count directly from data
-                const adults = bookNowData.num_adults || 0 // Default to 0 if not found, though interface implies it exists
-                setTotalAdults(adults)
+                const labels = await travelerLabelsFor([bookNowData])
+                setTravelerLabels(labels)
 
                 // Initialize traveler details with prepopulated name for first traveler
-                const initialTravelers = Array(adults).fill({ name: "" }).map((t, i) =>
+                const initialTravelers = Array(labels.length).fill({ name: "" }).map((t, i) =>
                     i === 0 && prepopulatedName ? { ...t, name: prepopulatedName } : t
                 );
                 setTravelerDetails(initialTravelers)
@@ -143,22 +163,26 @@ export default function CheckoutPage() {
         }
 
         // Load cart for adult count if not book now
-        const cartIdsStr = localStorage.getItem('cartItemId')
-        if (!cartIdsStr) {
+        const ids = getStoredCartIds()
+        if (ids.length === 0) {
             setLoading(false)
             return
         }
 
-        const ids = cartIdsStr.split(',').map(id => parseInt(id.trim(), 10)).filter(n => !isNaN(n))
-
         try {
             const cartResponse = await getCart(ids)
-            // Calculate total adults across all items
-            const adults = cartResponse.results.reduce((acc, item) => acc + item.num_adults, 0)
-            setTotalAdults(adults)
+            const { live, missing, expired } = splitExpiredCartItems(ids, cartResponse)
+            if (missing.length > 0 || expired.length > 0) {
+                await releaseCartItems([...missing, ...expired])
+                dispatch(fetchCartCount())
+                showMessage("Error", EXPIRED_CART_MESSAGE, () => { window.location.href = "/cart" })
+            }
+            setCartItemOrder(live.map(item => item.id))
+            const labels = await travelerLabelsFor(live)
+            setTravelerLabels(labels)
 
             // Initialize traveler details array with prepopulated name for first traveler
-            const initialTravelers = Array(adults).fill({ name: "" }).map((t, i) =>
+            const initialTravelers = Array(labels.length).fill({ name: "" }).map((t, i) =>
                 i === 0 && prepopulatedName ? { ...t, name: prepopulatedName } : t
             );
             setTravelerDetails(initialTravelers)
@@ -223,11 +247,27 @@ export default function CheckoutPage() {
                     traveler_details: travelerDetails
                 }
             } else {
-                const cartIdsStr = localStorage.getItem('cartItemId')
-                if (!cartIdsStr) throw new Error("No items in cart")
+                const ids = getStoredCartIds()
+                if (ids.length === 0) throw new Error("No items in cart")
+
+                // Never book items whose 30-minute hold has run out
+                const { live, missing, expired } = splitExpiredCartItems(ids, await getCart(ids))
+                const liveIds = live.map(item => item.id)
+                if (missing.length > 0 || expired.length > 0 || live.length === 0 || cartItemOrder.some(id => !liveIds.includes(id))) {
+                    await releaseCartItems([...missing, ...expired])
+                    dispatch(fetchCartCount())
+                    showMessage("Error", EXPIRED_CART_MESSAGE, () => { window.location.href = "/cart" })
+                    return
+                }
+                // Items added in another tab after this page loaded have no travelers yet
+                if (liveIds.some(id => !cartItemOrder.includes(id))) {
+                    showMessage("Error", "Your cart changed while you were checking out. Please enter the traveler details again.", () => { window.location.reload() })
+                    return
+                }
 
                 payload = {
-                    cart_item_ids: cartIdsStr.split(',').map(id => parseInt(id.trim(), 10)).filter(n => !isNaN(n)),
+                    // Same order the travelers were collected in
+                    cart_item_ids: cartItemOrder,
                     traveler_details: travelerDetails
                 }
             }
@@ -425,7 +465,7 @@ export default function CheckoutPage() {
                         <div className="space-y-6">
                             {travelerDetails.map((traveler, index) => (
                                 <div key={index} className="pb-6 border-b border-gray-100 last:border-0 last:pb-0">
-                                    <h3 className="font-semibold text-gray-800 mb-3">Adult {index + 1}</h3>
+                                    <h3 className="font-semibold text-gray-800 mb-3">{travelerLabels[index] || `Traveler ${index + 1}`}</h3>
                                     <div className="space-y-3">
                                         <div>
                                             <label className="block text-xs font-medium text-gray-600 mb-1">Name</label>

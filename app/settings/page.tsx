@@ -19,6 +19,35 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 
+type BookingStatus = 'processing' | 'confirmed' | 'cancelled'
+
+const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
+    processing: 'Processing',
+    confirmed: 'Confirmed',
+    cancelled: 'Cancelled',
+}
+
+const BOOKING_STATUS_STYLES: Record<BookingStatus, string> = {
+    processing: 'bg-amber-50 text-amber-600',
+    confirmed: 'bg-green-50 text-green-600',
+    cancelled: 'bg-red-50 text-red-600',
+}
+
+// Older bookings may still carry open / in_review / accepted / completed.
+const toBookingStatus = (status?: string | null): BookingStatus => {
+    switch ((status || '').toLowerCase()) {
+        case 'accepted':
+        case 'completed':
+        case 'confirmed':
+            return 'confirmed'
+        case 'cancelled':
+        case 'canceled':
+            return 'cancelled'
+        default:
+            return 'processing'
+    }
+}
+
 export default function SettingsPage() {
     const router = useRouter()
     const [profile, setProfile] = useState<any>(null)
@@ -383,11 +412,8 @@ export default function SettingsPage() {
                                                             </div>
                                                         </td>
                                                         <td className="px-6 py-5">
-                                                            <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${booking.status === 'open' ? 'bg-blue-50 text-blue-600' :
-                                                                booking.status === 'confirmed' ? 'bg-green-50 text-green-600' :
-                                                                    'bg-gray-50 text-gray-600'
-                                                                }`}>
-                                                                {booking.status}
+                                                            <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${BOOKING_STATUS_STYLES[toBookingStatus(booking.status)]}`}>
+                                                                {BOOKING_STATUS_LABELS[toBookingStatus(booking.status)]}
                                                             </span>
                                                         </td>
                                                     </tr>

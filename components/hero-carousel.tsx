@@ -4,6 +4,7 @@ import { useEffect, useState, useRef } from "react"
 import { Search } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { API_BASE_URL } from "@/services/authService";
+import { mediaUrl } from "@/lib/media"
 interface TourSuggestion {
   id: number
   title: string
@@ -96,8 +97,8 @@ export default function HeroCarousel() {
   }
 
   const getImageSrc = (tour: TourSuggestion) => {
-    if (tour.featured_image) return tour.featured_image
-    if (tour.images && tour.images.length > 0) return tour.images[0].file
+    if (tour.featured_image) return mediaUrl(tour.featured_image)
+    if (tour.images && tour.images.length > 0) return mediaUrl(tour.images[0].file)
     return "/placeholder.svg"
   }
 

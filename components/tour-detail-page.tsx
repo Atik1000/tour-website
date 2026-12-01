@@ -20,10 +20,13 @@ import {
   X,
   CheckCircle2,
   AlertCircle,
-  ShieldCheck
+  ShieldCheck,
+  MapPin,
+  Mail,
+  MessageCircle,
+  User
 } from "lucide-react"
 import Link from "next/link"
-import { ItineraryTimeline } from "./Itinerary-timeline"
 import {
   getTourById, getTourDates, getTourTimeSlots,
   TourDate,
@@ -33,7 +36,9 @@ import {
   AddToCartPayload,
   getRecommendedTours
 } from "@/services/tourService"
-import { getTravelerLimits } from "@/lib/travelers"
+import { getTravelerLimits, clampTravelerCounts } from "@/lib/travelers"
+import { TicketsLeft } from "@/components/tickets-left"
+import { mediaUrl } from "@/lib/media"
 import { useAppDispatch } from "@/lib/hooks"
 import { fetchCartCount } from "@/lib/features/cart/cartSlice"
 import { useRouter } from "next/navigation"
@@ -238,7 +243,7 @@ function TravelerCounter({
       {limits.adults.show && (
         <div className="mb-4">
           <label className="block text-sm font-semibold text-gray-900 mb-2">
-            Adult <span className="text-gray-600 font-normal text-xs">(Age {tour.adult_age_min}-{tour.adult_age_max})</span>
+            Adult <span className="text-gray-600 font-normal text-xs">(Age {tour.adult_age_min}-{tour.adult_age_max})</span><TicketsLeft available={limits.adults.available} />
           </label>
           <div className="flex items-center gap-4">
             <button
@@ -262,7 +267,7 @@ function TravelerCounter({
       {limits.children.show && (
         <div className="mb-4">
           <label className="block text-sm font-semibold text-gray-900 mb-2">
-            Child <span className="text-gray-600 font-normal text-xs">(Age {tour.child_age_min}-{tour.child_age_max})</span>
+            Child <span className="text-gray-600 font-normal text-xs">(Age {tour.child_age_min}-{tour.child_age_max})</span><TicketsLeft available={limits.children.available} />
           </label>
           <div className="flex items-center gap-4">
             <button
@@ -286,7 +291,7 @@ function TravelerCounter({
       {limits.infants.show && (
         <div className="mb-4">
           <label className="block text-sm font-semibold text-gray-900 mb-2">
-            Infant <span className="text-gray-600 font-normal text-xs">(Age {tour.infant_age_min}-{tour.infant_age_max})</span>
+            Infant <span className="text-gray-600 font-normal text-xs">(Age {tour.infant_age_min}-{tour.infant_age_max})</span><TicketsLeft available={limits.infants.available} />
           </label>
           <div className="flex items-center gap-4">
             <button
@@ -310,7 +315,7 @@ function TravelerCounter({
       {limits.youths.show && (
         <div className="mb-4">
           <label className="block text-sm font-semibold text-gray-900 mb-2">
-            Youth <span className="text-gray-600 font-normal text-xs">(Age {tour.youth_age_min}-{tour.youth_age_max})</span>
+            Youth <span className="text-gray-600 font-normal text-xs">(Age {tour.youth_age_min}-{tour.youth_age_max})</span><TicketsLeft available={limits.youths.available} />
           </label>
           <div className="flex items-center gap-4">
             <button
@@ -330,29 +335,6 @@ function TravelerCounter({
         </div>
       )}
 
-      {/* Student UE */}
-      {limits.students.show && (
-        <div className="mb-4">
-          <label className="block text-sm font-semibold text-gray-900 mb-2">
-            Student EU <span className="text-gray-600 font-normal text-xs">(Age {tour.student_eu_age_min}-{tour.student_eu_age_max})</span>
-          </label>
-          <div className="flex items-center gap-4">
-            <button
-              onClick={() => onUpdateCount('students', -1, limits.students.max)}
-              className="p-2 hover:bg-gray-100 rounded-full border border-gray-300"
-            >
-              <Minus size={16} className="text-gray-600" />
-            </button>
-            <span className="text-lg font-semibold text-gray-900 w-6 text-center">{counts.students}</span>
-            <button
-              onClick={() => onUpdateCount('students', 1, limits.students.max)}
-              className="p-2 hover:bg-gray-100 rounded-full border border-gray-300"
-            >
-              <Plus size={16} className="text-gray-600" />
-            </button>
-          </div>
-        </div>
-      )}
 
     </div>
   )
@@ -435,8 +417,7 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
       adults: 1,
       children: 0,
       infants: 0,
-      youths: 0,
-      students: 0
+      youths: 0
     }
   })
 
@@ -480,20 +461,26 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
     if (selectedTimeSlot) localStorage.setItem('selectedTimeSlot', JSON.stringify(selectedTimeSlot))
   }, [selectedTimeSlot])
 
+  // Fetch time slots; the selected slot is refreshed too so its remaining tickets stay current
+  const refreshTimeSlots = async (dateId: number) => {
+    try {
+      const data = await getTourTimeSlots(dateId)
+      setTimeSlots(data.results)
+      setSelectedTimeSlot((prev) => prev ? data.results.find(s => s.id === prev.id) ?? prev : prev)
+    } catch (error) {
+      console.error("Failed to fetch time slots", error)
+    }
+  }
+
   // Fetch time slots when date changes
   useEffect(() => {
-    if (selectedDate) {
-      const fetchTimeSlots = async () => {
-        try {
-          const data = await getTourTimeSlots(selectedDate.id)
-          setTimeSlots(data.results)
-        } catch (error) {
-          console.error("Failed to fetch time slots", error)
-        }
-      }
-      fetchTimeSlots()
-    }
+    if (selectedDate) refreshTimeSlots(selectedDate.id)
   }, [selectedDate])
+
+  // Keep traveler counts within the per-category and slot limits
+  useEffect(() => {
+    if (tour) setCounts((prev: any) => clampTravelerCounts(prev, getTravelerLimits(tour, selectedTimeSlot)))
+  }, [tour, selectedTimeSlot])
 
   const [isTravelerPickerOpen, setIsTravelerPickerOpen] = useState(false)
 
@@ -588,12 +575,15 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
         num_children: counts.children,
         num_infants: counts.infants,
         num_youth: counts.youths,
-        num_student_eu: counts.students,
+        num_student_eu: 0,
         tour_plan: tour.id,
         time_slot: selectedTimeSlot.id
       }
 
       const response = await addToCart(payload)
+
+      // The backend has taken these tickets from the slot
+      refreshTimeSlots(selectedDate.id)
 
       // Save ID to local storage (append to list)
       const existingIds = localStorage.getItem('cartItemId')
@@ -610,7 +600,7 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
       // Reset state / UI
       setSelectedDate(null)
       setSelectedTimeSlot(null)
-      setCounts({ adults: 1, children: 0, infants: 0, youths: 0, students: 0 })
+      setCounts({ adults: 1, children: 0, infants: 0, youths: 0 })
       setShowBookingButtons(false)
 
       setShowBookingButtons(false)
@@ -637,7 +627,7 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
       num_children: counts.children,
       num_infants: counts.infants,
       num_youth: counts.youths,
-      num_student_eu: counts.students,
+      num_student_eu: 0,
       tour_plan: tour.id,
       time_slot: selectedTimeSlot.id
     }
@@ -671,7 +661,6 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
     if (counts.children > 0) parts.push(`Child x ${counts.children}`)
     if (counts.infants > 0) parts.push(`Infant x ${counts.infants}`)
     if (counts.youths > 0) parts.push(`Youth x ${counts.youths}`)
-    if (counts.students > 0) parts.push(`Student x ${counts.students}`)
     return parts.join(", ") || "Select travelers"
   }
 
@@ -690,7 +679,6 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
       total += counts.children * Number(tour.price_child)
       total += counts.infants * Number(tour.price_infant)
       if (tour.price_youth) total += counts.youths * Number(tour.price_youth)
-      if (tour.price_student_eu) total += counts.students * Number(tour.price_student_eu)
     }
     return total.toFixed(2)
   }
@@ -747,8 +735,11 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
   }
 
   const images = tour.images && tour.images.length > 0
-    ? tour.images.map(img => img.file)
+    ? tour.images.map(img => mediaUrl(img.file))
     : ["https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800&h=600&fit=crop"] // Fallback
+
+  const meetingPoint = tour.locations?.[0]
+  const whatsappDigits = (tour.contact_person_whatsapp || "").replace(/\D/g, "")
 
   const nextImage = () => {
     setCurrentImageIndex((prev) => (prev + 1) % images.length)
@@ -766,9 +757,8 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
     // Based on user request, check all price fields
     // Note: The interface currently has price_adult, price_child, price_infant. 
     // Accessing dynamic properties safely if they exist in the raw response but likely sticking to interface for type safety is better. 
-    // Assuming standard fields from interface for now. To strictly follow "price_youth", "price_student_eu" mentioned in request:
-    tour.price_youth ? Number(tour.price_youth) : 0,
-    tour.price_student_eu ? Number(tour.price_student_eu) : 0
+    // Assuming standard fields from interface for now. To strictly follow "price_youth" mentioned in request:
+    tour.price_youth ? Number(tour.price_youth) : 0
   ]
   const maxPrice = Math.max(...prices).toFixed(2);
 
@@ -916,11 +906,58 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
                 )}
               </div> */}
 
-              <div className="mb-12">
-                <div className="mb-8 pb-8 border-b border-gray-200">
-                  <ItineraryTimeline locations={tour?.locations || []} />
+              {meetingPoint && (
+                <div className="mb-12">
+                  <div className="mb-8 pb-8 border-b border-gray-200">
+                    <h3 className="text-xl font-semibold text-gray-900 mb-6">Meeting point</h3>
+                    <div className="flex items-start gap-4">
+                      <div className="w-8 h-8 rounded-full bg-orange-500 text-white flex items-center justify-center flex-shrink-0">
+                        <MapPin size={18} />
+                      </div>
+                      <div className="pt-1">
+                        <h4 className="font-semibold text-gray-900 text-sm">{meetingPoint.name}</h4>
+                        {meetingPoint.description && (
+                          <p className="text-gray-600 text-sm whitespace-pre-line mt-1">{meetingPoint.description}</p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
+              )}
+
+              {tour.contact_person_name && (
+                <div className="mb-12">
+                  <div className="border border-gray-200 rounded-lg p-6">
+                    <h3 className="text-xl font-semibold text-gray-900 mb-4">Contact person</h3>
+                    <div className="space-y-3 text-sm">
+                      <div className="flex items-center gap-3 text-gray-900 font-semibold">
+                        <User size={18} className="text-gray-600 flex-shrink-0" />
+                        <span>{tour.contact_person_name}</span>
+                      </div>
+                      {whatsappDigits && (
+                        <a
+                          href={`https://wa.me/${whatsappDigits}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex items-center gap-3 text-blue-600 hover:underline"
+                        >
+                          <MessageCircle size={18} className="text-green-600 flex-shrink-0" />
+                          <span>{tour.contact_person_whatsapp}</span>
+                        </a>
+                      )}
+                      {tour.contact_person_email && (
+                        <a
+                          href={`mailto:${tour.contact_person_email}`}
+                          className="flex items-center gap-3 text-blue-600 hover:underline break-all"
+                        >
+                          <Mail size={18} className="text-gray-600 flex-shrink-0" />
+                          <span>{tour.contact_person_email}</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                </div>
+              )}
 
 
               {/* Highlights & Full Description */}
@@ -1142,7 +1179,7 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
                     <Link href={`/tour/${recTour.id}`} className="block h-full flex flex-col">
                       <div className="relative">
                         <img
-                          src={recTour.images && recTour.images.length > 0 ? recTour.images[0].file : "/placeholder.jpg"}
+                          src={recTour.images && recTour.images.length > 0 ? mediaUrl(recTour.images[0].file) : "/placeholder.jpg"}
                           alt={recTour.title}
                           className="w-full h-60 object-cover"
                         />

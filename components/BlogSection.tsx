@@ -1,11 +1,14 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import { ArrowRight, Calendar } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import { getBlogs, formatBlogDate } from "@/services/blogService";
+import { mediaUrl } from "@/lib/media";
 
-const blogs = [
+const staticBlogs = [
   {
     id: 1,
     title: "How to Book Italy Attractions Like a Pro: Skip-the-Line, Timed Entry & Smart Tips",
@@ -92,6 +95,26 @@ const itemVariants = {
 };
 
 const BlogSection = () => {
+  // The static posts stay up when the blog API is unavailable or has no posts yet.
+  const [blogs, setBlogs] = useState(staticBlogs);
+
+  useEffect(() => {
+    getBlogs()
+      .then((data) => {
+        if (data.results.length === 0) return;
+        setBlogs(data.results.slice(0, 6).map((blog) => ({
+          id: blog.id,
+          title: blog.title,
+          excerpt: blog.excerpt,
+          image: mediaUrl(blog.cover_image) || "/images/carousel1.jpg",
+          date: formatBlogDate(blog),
+          category: blog.category,
+          link: `/blog/${blog.slug}`,
+        })));
+      })
+      .catch((error) => console.error("Failed to load blogs", error));
+  }, []);
+
   return (
     <section className="w-full bg-gray-50 py-12 sm:py-16">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

@@ -6,6 +6,7 @@ import "./globals.css"
 import StoreProvider from "@/components/StoreProvider"
 import { LanguageProvider } from "@/components/LanguageProvider"
 import GoogleTranslate from "@/components/GoogleTranslate"
+import DiscountModal from "@/components/discount-modal"
 
 const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
@@ -36,6 +37,7 @@ export default function RootLayout({
         <LanguageProvider>
           <StoreProvider>
             <GoogleTranslate />
+            <DiscountModal />
             {children}
           </StoreProvider>
         </LanguageProvider>

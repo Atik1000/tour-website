@@ -1,93 +1,56 @@
 "use client"
 
-import type React from "react"
-
 import { useState, useEffect } from "react"
-import { X, ArrowRight, Percent, Loader2 } from "lucide-react"
+import { X, Percent } from "lucide-react"
 import { getTourNotice, type TourNotice } from "@/services/tourService"
 
+const SHOW_AGAIN_AFTER_MS = 12 * 60 * 60 * 1000
+
+// Editing a notice changes updated_at, so an edited notice shows again.
+const dismissKey = (notice: TourNotice) => `notice_dismissed_${notice.id}_${notice.updated_at ?? ""}`
+
 export default function DiscountModal() {
-  const [isOpen, setIsOpen] = useState(false)
-  const [email, setEmail] = useState("")
   const [notice, setNotice] = useState<TourNotice | null>(null)
-  const [isLoading, setIsLoading] = useState(true)
-  const [userIPv4, setUserIPv4] = useState<string | null>(null)
 
   useEffect(() => {
-    const initModal = async () => {
-      setIsLoading(true)
-      try {
-        // Fetch user internet IPv4
-        const ipResponse = await fetch("https://api4.ipify.org?format=json")
-        const ipData = await ipResponse.json()
-        const ipv4 = ipData.ip
-        setUserIPv4(ipv4)
-
-        // Check recurrence for this specific internet IPv4
-        const lastClosedKey = `discount_modal_last_closed_ipv4_${ipv4}`
-        const lastClosed = localStorage.getItem(lastClosedKey)
-        const now = Date.now()
-        const twelveHours = 12 * 60 * 60 * 1000
-
-        if (!lastClosed || now - Number(lastClosed) > twelveHours) {
-          // Fetch notice data
-          const data = await getTourNotice()
-          if (data.results && data.results.length > 0) {
-            // Find the first active notice
-            const activeNotice = data.results.find((n: TourNotice) => n.is_active)
-            if (activeNotice) {
-              setNotice(activeNotice)
-              setIsOpen(true)
-            }
-          }
-        }
-      } catch (error) {
-        console.error("Error in DiscountModal IPv4 initialization:", error)
-      } finally {
-        setIsLoading(false)
-      }
-    }
-
-    initModal()
+    getTourNotice()
+      .then((data) => {
+        const activeNotice = data.results?.find((n: TourNotice) => n.is_active)
+        if (!activeNotice) return
+        let lastClosed = 0
+        try { lastClosed = Number(localStorage.getItem(dismissKey(activeNotice))) || 0 } catch { /* storage blocked */ }
+        if (Date.now() - lastClosed > SHOW_AGAIN_AFTER_MS) setNotice(activeNotice)
+      })
+      .catch((error) => console.error("Failed to load notice", error))
   }, [])
 
   const handleClose = () => {
-    setIsOpen(false)
-    if (userIPv4) {
-      localStorage.setItem(`discount_modal_last_closed_ipv4_${userIPv4}`, Date.now().toString())
+    if (notice) {
+      try { localStorage.setItem(dismissKey(notice), Date.now().toString()) } catch { /* storage blocked */ }
     }
+    setNotice(null)
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault()
-    // Handle email submission
-    console.log("Email submitted:", email)
-    handleClose()
-    setEmail("")
-  }
-
-  if (!isOpen && !isLoading) return null
-  if (!isOpen && isLoading) return null
+  if (!notice) return null
 
   return (
     <>
-      {/* Backdrop - changed from bg-black bg-opacity-40 to bg-black/30 for better transparency and website visibility */}
       <div className="fixed inset-0 bg-black/30 z-40 transition-opacity" onClick={handleClose} />
 
       {/* Modal */}
-      <div className="fixed inset-0 flex items-center justify-center z-50 px-4">
-        <div className="bg-white rounded-lg shadow-2xl w-full max-w-md overflow-hidden">
+      <div className="fixed inset-0 flex items-center justify-center z-50 px-4 pointer-events-none">
+        <div role="dialog" aria-modal="true" aria-labelledby="notice-title" className="bg-white rounded-lg shadow-2xl w-full max-w-md overflow-hidden pointer-events-auto">
           {/* Orange Header */}
           <div className="bg-orange-500 px-6 py-2 relative flex items-center justify-between gap-4">
             <div className="flex items-center gap-2 justify-center">
               <div className="flex-shrink-0 pt-1">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white">
-                <Percent className="h-6 w-6 text-orange-500" />
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-white">
+                  <Percent className="h-6 w-6 text-orange-500" />
+                </div>
               </div>
-            </div>
-            <h2 className="text-xl font-bold text-white flex-1 leading-tight">
-              Important Notice
-            </h2>
+              <h2 id="notice-title" className="text-xl font-bold text-white flex-1 leading-tight">
+                {notice.title || "Important Notice"}
+              </h2>
             </div>
             {/* Close button */}
             <button
@@ -100,48 +63,8 @@ export default function DiscountModal() {
           </div>
 
           {/* White Body */}
-          <div className="px-6 py-6 space-y-4 min-h-[100px] flex flex-col justify-center">
-            {isLoading ? (
-              <div className="py-1">
-                <Loader2 className="animate-spin text-orange-500" size={40} />
-              </div>
-            ) : (
-              <>
-                {notice && (
-                  <div className=" space-y-2">
-                    <h4 className="text-lg font-semibold text-[#051036]">{notice.description}</h4>
-                  </div>
-                )}
-
-                {/* <p className="text-gray-700 text-center font-medium">To receive your discount, enter your email below.</p> */}
-
-                {/* Email Input Form */}
-                {/* <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="flex items-center bg-white border border-gray-300 rounded-lg overflow-hidden focus-within:ring-2 focus-within:ring-blue-500">
-                    <input
-                      type="email"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      placeholder="Enter email address"
-                      required
-                      className="flex-1 px-4 py-3 text-gray-700 placeholder-gray-400 focus:outline-none bg-white"
-                    />
-                    <button
-                      type="submit"
-                      className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 transition flex-shrink-0"
-                      aria-label="Submit"
-                    >
-                      <ArrowRight size={20} />
-                    </button>
-                  </div>
-                </form> */}
-
-                {/* Disclaimer */}
-                {/* <p className="text-xs text-gray-600 text-center leading-relaxed">
-                  You'll receive occasional promotional emails for City Rome Tickets products. You can opt out at any time.
-                </p> */}
-              </>
-            )}
+          <div className="px-6 py-6 min-h-[100px] flex flex-col justify-center">
+            <p className="text-lg font-semibold text-[#051036] whitespace-pre-line">{notice.description}</p>
           </div>
         </div>
       </div>

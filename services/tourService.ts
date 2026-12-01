@@ -35,10 +35,9 @@ export interface TourPlan {
     price_youth: string;
     youth_age_min: number;
     youth_age_max: number;
-    max_student_eu: number;
-    price_student_eu: string;
-    student_eu_age_min: number;
-    student_eu_age_max: number;
+    contact_person_name?: string | null;
+    contact_person_whatsapp?: string | null;
+    contact_person_email?: string | null;
     free_cancellation: boolean;
     pickup_included: boolean;
     highlights: string[];
@@ -171,7 +170,6 @@ export interface TourTimeSlot {
     available_children: number;
     available_infants: number;
     available_youth: number;
-    available_student_eu: number;
     is_active: boolean;
     created_at: string;
     tour_date: number;
@@ -256,6 +254,8 @@ export async function addToCart(payload: AddToCartPayload): Promise<AddToCartRes
 
 export interface CartItem {
     id: number;
+    /** When the backend releases this item and its tickets (created_at + 30 min). */
+    expires_at?: string | null;
     num_adults: number;
     num_children: number;
     num_infants: number;
@@ -401,7 +401,8 @@ export async function deleteCartItem(id: number): Promise<void> {
         },
     });
 
-    if (!response.ok) {
+    // Already gone (e.g. released by the 30-minute cart hold) counts as deleted.
+    if (!response.ok && response.status !== 404) {
         const errorData = await response.json().catch(() => ({}));
         let errorMessage = "Failed to delete cart item";
         if (errorData.non_field_errors && Array.isArray(errorData.non_field_errors)) {
@@ -467,6 +468,8 @@ export interface TourNotice {
     title: string;
     description: string;
     is_active: boolean;
+    created_at?: string;
+    updated_at?: string;
 }
 
 export interface TourNoticeResponse {

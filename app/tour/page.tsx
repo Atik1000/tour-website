@@ -6,6 +6,7 @@ import TourCard from "@/components/tour-card"
 import { ChevronDown, X, Search, Loader2 } from "lucide-react"
 import { useSearchParams, useRouter } from "next/navigation"
 import { API_BASE_URL } from "@/services/authService"
+import { mediaUrl } from "@/lib/media"
 import Navbar from "@/components/navbar"
 import Footer from "@/components/footer"
 
@@ -242,7 +243,7 @@ function ToursContent() {
                                             >
                                                 <div className="w-10 h-10 rounded overflow-hidden shrink-0">
                                                     <img
-                                                        src={(tour.featured_image || (tour.images && tour.images[0]?.file) || "/placeholder.svg")}
+                                                        src={mediaUrl(tour.featured_image || (tour.images && tour.images[0]?.file)) || "/placeholder.svg"}
                                                         alt={tour.title}
                                                         className="w-full h-full object-cover"
                                                     />

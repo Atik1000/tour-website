@@ -1,6 +1,7 @@
 
 import { createSlice, createAsyncThunk, PayloadAction } from '@reduxjs/toolkit'
 import { getCart } from '@/services/tourService'
+import { getStoredCartIds, releaseCartItems, splitExpiredCartItems } from '@/lib/cart'
 
 export interface CartState {
     count: number
@@ -18,14 +19,13 @@ export const fetchCartCount = createAsyncThunk(
     'cart/fetchCount',
     async (_, { rejectWithValue }) => {
         try {
-            const cartIdsStr = localStorage.getItem('cartItemId')
-            if (!cartIdsStr) return 0
-
-            const ids = cartIdsStr.split(',').map(id => parseInt(id, 10)).filter(n => !isNaN(n))
+            const ids = getStoredCartIds()
             if (ids.length === 0) return 0
 
             const response = await getCart(ids)
-            return response.count
+            const { live, missing, expired } = splitExpiredCartItems(ids, response)
+            await releaseCartItems([...missing, ...expired])
+            return response.next ? response.count - expired.length : live.length
         } catch (error: any) {
             return rejectWithValue(error.message || 'Failed to fetch cart count')
         }
