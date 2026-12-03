@@ -857,10 +857,12 @@ export default function TourAvailabilityPage({ tourId }: { tourId: number }) {
                                     )}
                                 </div>
 
-                                <div className="flex items-center gap-2 text-teal-600 md:justify-end justify-start">
-                                    <Check size={18} />
-                                    <span className="text-sm font-medium">Free cancellation</span>
-                                </div>
+                                {tour.free_cancellation && (
+                                    <div className="flex items-center gap-2 text-teal-600 md:justify-end justify-start">
+                                        <Check size={18} />
+                                        <span className="text-sm font-medium">Free cancellation within 24 hours</span>
+                                    </div>
+                                )}
                             </div>
                         </div>
                     </div>

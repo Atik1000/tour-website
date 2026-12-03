@@ -3,8 +3,10 @@
 import React from "react"
 import Navbar from "@/components/navbar"
 import Footer from "@/components/footer"
+import { useCompanyInfo } from "@/components/CompanyInfoProvider"
 
 export default function PrivacyPolicyPage() {
+    const company = useCompanyInfo()
     return (
         <div className="min-h-screen bg-white font-sans text-[#051036]">
             <Navbar />
@@ -44,7 +46,7 @@ export default function PrivacyPolicyPage() {
                         <h2 className="text-2xl font-semibold text-[#051036] mb-4">4. Your Rights</h2>
                         <p>
                             You have the right to access, correct, or delete your personal information. If you wish
-                            to exercise any of these rights, please contact us at example@gmail.com.
+                            to exercise any of these rights, please contact us at <a href={`mailto:${company.email}`}>{company.email}</a>.
                         </p>
                     </section>
                 </div>

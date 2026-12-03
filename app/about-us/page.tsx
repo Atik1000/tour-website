@@ -3,10 +3,13 @@
 import React from "react"
 import Navbar from "@/components/navbar"
 import Footer from "@/components/footer"
+import { useCompanyInfo } from "@/components/CompanyInfoProvider"
+import { telHref } from "@/lib/company-info"
 import TypingDots from "@/components/TypingDots";
 import { Phone, Mail, Users, Calendar, ShieldCheck, Tag } from "lucide-react"
 
 export default function AboutUsPage() {
+    const company = useCompanyInfo()
     return (
         <div className="min-h-screen bg-white font-sans text-[#051036]">
             <Navbar />
@@ -61,11 +64,11 @@ export default function AboutUsPage() {
                                 </button> */}
                                 <div className="flex items-center gap-2 text-gray-800 font-semibold">
                                     <Mail size={18} className="text-[#86bc24]" />
-                                    <a href="mailto:cityrometickets@gmail.com">cityrometickets@gmail.com</a>
+                                    <a href={`mailto:${company.email}`}>{company.email}</a>
                                 </div>
                                 <div className="flex items-center gap-2 text-gray-800 font-semibold">
                                     <Phone size={18} className="text-[#86bc24]" />
-                                    <span>+33 321-654-987</span>
+                                    <a href={telHref(company.phone)}>{company.phone}</a>
                                 </div>
                             </div>
                         </div>

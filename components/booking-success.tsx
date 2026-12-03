@@ -1,12 +1,24 @@
 "use client"
 
 import { motion, useReducedMotion } from "framer-motion"
-import { Mail, MessageCircle } from "lucide-react"
+import { Mail, MessageCircle, User } from "lucide-react"
+import { whatsappHref } from "@/lib/company-info"
+
+/** The contact person of one booked tour. */
+export interface BookedTourContact {
+    tourId: number | string
+    tourTitle: string
+    contactName?: string
+    contactWhatsapp?: string
+    contactEmail?: string
+}
 
 interface BookingSuccessProps {
     name?: string
     email?: string
     whatsapp?: string
+    /** One entry per booked tour; a cart with several tours lists each tour's own contact. */
+    tourContacts?: BookedTourContact[]
     onDone: () => void
 }
 
@@ -26,7 +38,9 @@ const confetti = Array.from({ length: 28 }, (_, i) => {
     }
 })
 
-export function BookingSuccess({ name, email, whatsapp, onDone }: BookingSuccessProps) {
+export function BookingSuccess({ name, email, whatsapp, tourContacts = [], onDone }: BookingSuccessProps) {
+    // Only tours that actually have a way to be reached are worth listing.
+    const contacts = tourContacts.filter((c) => c.contactWhatsapp || c.contactEmail)
     const reduceMotion = useReducedMotion()
     const firstName = name?.trim().split(/\s+/)[0]
 
@@ -40,7 +54,7 @@ export function BookingSuccess({ name, email, whatsapp, onDone }: BookingSuccess
             aria-labelledby="booking-success-title"
         >
             <motion.div
-                className="relative w-full max-w-md my-auto bg-white rounded-3xl shadow-2xl px-8 pt-12 pb-8 text-center"
+                className={`relative w-full ${contacts.length > 0 ? "max-w-lg" : "max-w-md"} my-auto bg-white rounded-3xl shadow-2xl px-6 sm:px-8 pt-12 pb-8 text-center`}
                 initial={reduceMotion ? false : { scale: 0.85, y: 30, opacity: 0 }}
                 animate={{ scale: 1, y: 0, opacity: 1 }}
                 transition={{ type: "spring", stiffness: 260, damping: 22 }}
@@ -122,10 +136,59 @@ export function BookingSuccess({ name, email, whatsapp, onDone }: BookingSuccess
                         </div>
                     )}
 
+                    {contacts.length > 0 && (
+                        <section aria-labelledby="booking-contacts-title" className="mt-6 text-left">
+                            <h3 id="booking-contacts-title" className="font-bold text-[#051036]">
+                                {contacts.length > 1 ? "Your tour contacts" : "Your tour contact"}
+                            </h3>
+                            <p className="mt-1 text-sm text-gray-500">
+                                {contacts.length > 1
+                                    ? "Each tour has its own contact person. Feel free to contact them if you have any questions before your tour."
+                                    : "Feel free to contact them if you have any questions before your tour."}
+                            </p>
+
+                            <ul className="mt-3 space-y-3">
+                                {contacts.map((c) => (
+                                    <li key={c.tourId} className="rounded-2xl border border-gray-200 bg-gray-50 p-4 text-sm">
+                                        <p className="font-semibold leading-snug text-[#051036]">{c.tourTitle}</p>
+                                        <div className="mt-2 space-y-1.5">
+                                            {c.contactName && (
+                                                <p className="flex items-center gap-2 text-gray-600">
+                                                    <User className="h-4 w-4 shrink-0 text-gray-500" aria-hidden />
+                                                    <span>{c.contactName}</span>
+                                                </p>
+                                            )}
+                                            {c.contactWhatsapp && (
+                                                <a
+                                                    href={whatsappHref(c.contactWhatsapp)}
+                                                    target="_blank"
+                                                    rel="noopener noreferrer"
+                                                    className="flex items-center gap-2 font-medium text-blue-700 hover:underline"
+                                                >
+                                                    <MessageCircle className="h-4 w-4 shrink-0 text-green-600" aria-hidden />
+                                                    <span>WhatsApp {c.contactWhatsapp}</span>
+                                                </a>
+                                            )}
+                                            {c.contactEmail && (
+                                                <a
+                                                    href={`mailto:${c.contactEmail}`}
+                                                    className="flex items-center gap-2 break-all font-medium text-blue-700 hover:underline"
+                                                >
+                                                    <Mail className="h-4 w-4 shrink-0 text-orange-500" aria-hidden />
+                                                    <span>{c.contactEmail}</span>
+                                                </a>
+                                            )}
+                                        </div>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
+
                     <button
                         type="button"
                         onClick={onDone}
-                        autoFocus
+                        autoFocus={contacts.length === 0}
                         className="mt-8 w-full rounded-xl bg-orange-500 py-3 font-bold text-white shadow-lg shadow-orange-500/20 transition-all hover:bg-orange-600"
                     >
                         Back to home

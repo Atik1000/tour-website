@@ -1,6 +1,8 @@
 // app/robots.ts
 import type { MetadataRoute } from "next";
 
+const baseUrl = "https://cityrometickets.com";
+
 export default function robots(): MetadataRoute.Robots {
   return {
     rules: {
@@ -9,8 +11,13 @@ export default function robots(): MetadataRoute.Robots {
       disallow: [
         "/api/",
         "/admin/",
+        // Private or per-user pages: nothing here is useful in search results.
+        "/cart",
+        "/checkout",
+        "/settings",
       ],
     },
-    sitemap: "https://cityrometickets.com/sitemap.xml",
+    sitemap: `${baseUrl}/sitemap.xml`,
+    host: baseUrl,
   };
 }

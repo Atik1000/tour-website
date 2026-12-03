@@ -7,6 +7,8 @@ import StoreProvider from "@/components/StoreProvider"
 import { LanguageProvider } from "@/components/LanguageProvider"
 import GoogleTranslate from "@/components/GoogleTranslate"
 import DiscountModal from "@/components/discount-modal"
+import { CompanyInfoProvider } from "@/components/CompanyInfoProvider"
+import { getSiteCompanyInfo } from "@/lib/company"
 
 const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
@@ -26,21 +28,26 @@ export const metadata: Metadata = {
   manifest: '/site.webmanifest',
 }
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode
 }>) {
+  // Email, phone and social links are edited in the admin panel (Settings → Company Info).
+  const companyInfo = await getSiteCompanyInfo()
+
   return (
     <html lang="en">
       <body className={`font-sans antialiased`}>
-        <LanguageProvider>
-          <StoreProvider>
-            <GoogleTranslate />
-            <DiscountModal />
-            {children}
-          </StoreProvider>
-        </LanguageProvider>
+        <CompanyInfoProvider value={companyInfo}>
+          <LanguageProvider>
+            <StoreProvider>
+              <GoogleTranslate />
+              <DiscountModal />
+              {children}
+            </StoreProvider>
+          </LanguageProvider>
+        </CompanyInfoProvider>
         <Analytics />
       </body>
     </html>

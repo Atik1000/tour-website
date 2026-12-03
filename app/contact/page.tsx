@@ -3,6 +3,8 @@
 import type React from "react"
 import Navbar from "@/components/navbar"
 import Footer from "@/components/footer"
+import { useCompanyInfo } from "@/components/CompanyInfoProvider"
+import { telHref } from "@/lib/company-info"
 import { Mail, Phone, Send, CheckCircle2 } from "lucide-react"
 import { useState } from "react"
 import { useToast } from "@/hooks/use-toast"
@@ -16,6 +18,7 @@ import { sendContactMessage } from "@/services/tourService"
 
 export default function Contact() {
   const { toast } = useToast()
+  const company = useCompanyInfo()
   const [formData, setFormData] = useState({
     first_name: "",
     last_name: "",
@@ -122,9 +125,9 @@ export default function Contact() {
                         <p className="font-semibold text-[#051036]">Email</p>
                         <a
                           className="text-blue-900 font-semibold text-sm hover:underline break-all"
-                          href="mailto:cityrometickets@gmail.com"
+                          href={`mailto:${company.email}`}
                         >
-                          cityrometickets@gmail.com
+                          {company.email}
                         </a>
                         <p className="text-xs text-gray-500 mt-1">
                           Send us an email anytime
@@ -140,9 +143,9 @@ export default function Contact() {
                         <p className="font-semibold text-[#051036]">Phone</p>
                         <a
                           className="text-blue-900 font-semibold text-sm hover:underline"
-                          href="tel:+337711048902"
+                          href={telHref(company.phone)}
                         >
-                          +33 771 104 8902
+                          {company.phone}
                         </a>
                         <p className="text-xs text-gray-500 mt-1">
                           Mon–Sat, 9:00–18:00

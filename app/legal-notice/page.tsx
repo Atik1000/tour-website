@@ -3,8 +3,11 @@
 import React from "react"
 import Navbar from "@/components/navbar"
 import Footer from "@/components/footer"
+import { useCompanyInfo } from "@/components/CompanyInfoProvider"
+import { telHref } from "@/lib/company-info"
 
 export default function LegalNoticePage() {
+    const company = useCompanyInfo()
     return (
         <div className="min-h-screen bg-white font-sans text-[#051036]">
             <Navbar />
@@ -17,7 +20,7 @@ export default function LegalNoticePage() {
                         <h2 className="text-2xl font-semibold text-[#051036] mb-4">1. Identification</h2>
                         <p>
                             This website is operated by City Rome Tickets. Our official address is located in Via santamaura 32, Italy.
-                            For any inquiries, you can contact us at <a href="mailto:cityrometickets@gmail.com">cityrometickets@gmail.com</a> or via phone at +33 321-654-987.
+                            For any inquiries, you can contact us at <a href={`mailto:${company.email}`}>{company.email}</a> or via phone at <a href={telHref(company.phone)}>{company.phone}</a>.
                         </p>
                     </section>
 

@@ -47,11 +47,35 @@ export interface TourPlan {
     not_suitable_for: string[];
     not_allowed: string[];
     know_before_you_go: string[];
-    duration_days: number | null;
+    /** Legacy; replaced by the hours range below. */
+    duration_days?: number | null;
+    /** Tour length in hours, e.g. 2 and 3 for "2 - 3 hours". */
+    duration_hours_min?: number | string | null;
+    duration_hours_max?: number | string | null;
+    /** Ready-to-show text from the API, when it sends one. */
+    duration_label?: string | null;
     status: string;
     is_active: boolean;
     created_at: string;
     updated_at: string;
+}
+
+const hoursText = (n: number) => String(Math.round(n * 100) / 100);
+
+/** Duration text for a tour: "2 - 3 hours", "1 hour", or "" when none is set. */
+export function tourDurationLabel(tour?: Pick<TourPlan, "duration_label" | "duration_hours_min" | "duration_hours_max"> | null): string {
+    if (!tour) return "";
+    if (tour.duration_label) return tour.duration_label;
+    const toNumber = (v?: number | string | null) => {
+        if (v === null || v === undefined || String(v).trim() === "") return null;
+        const n = Number(v);
+        return Number.isFinite(n) && n > 0 ? n : null;
+    };
+    const lo = toNumber(tour.duration_hours_min) ?? toNumber(tour.duration_hours_max);
+    const hi = toNumber(tour.duration_hours_max) ?? toNumber(tour.duration_hours_min);
+    if (lo === null || hi === null) return "";
+    if (lo === hi) return `${hoursText(lo)} ${lo === 1 ? "hour" : "hours"}`;
+    return `${hoursText(Math.min(lo, hi))} - ${hoursText(Math.max(lo, hi))} hours`;
 }
 
 export interface TourPlanResponse {
@@ -63,8 +87,8 @@ export interface TourPlanResponse {
 
 export interface TourFilterParams {
     page?: number;
-    duration_days_min?: number;
-    duration_days_max?: number;
+    duration_hours_min?: number;
+    duration_hours_max?: number;
     price_adult_min?: number;
     price_adult_max?: number;
     search?: string;
@@ -76,8 +100,8 @@ export async function getTourPlans(params: TourFilterParams = {}): Promise<TourP
     if (params.page) queryParams.append("page", params.page.toString());
     else queryParams.append("page", "1");
 
-    if (params.duration_days_min !== undefined) queryParams.append("duration_days_min", params.duration_days_min.toString());
-    if (params.duration_days_max !== undefined) queryParams.append("duration_days_max", params.duration_days_max.toString());
+    if (params.duration_hours_min !== undefined) queryParams.append("duration_hours_min", params.duration_hours_min.toString());
+    if (params.duration_hours_max !== undefined) queryParams.append("duration_hours_max", params.duration_hours_max.toString());
     if (params.price_adult_min !== undefined) queryParams.append("price_adult_min", params.price_adult_min.toString());
     if (params.price_adult_max !== undefined) queryParams.append("price_adult_max", params.price_adult_max.toString());
     if (params.search) queryParams.append("search", params.search);

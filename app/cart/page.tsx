@@ -775,10 +775,12 @@ export default function CartPage() {
                                             )}
 
                                             {/* Free Cancellation */}
-                                            <div className="flex items-center gap-2 text-sm text-teal-700 font-medium mb-2">
-                                                <Check size={16} className="stroke-2" />
-                                                <span>Free cancellation</span>
-                                            </div>
+                                            {item.tour?.free_cancellation !== false && (
+                                                <div className="flex items-center gap-2 text-sm text-teal-700 font-medium mb-2">
+                                                    <Check size={16} className="stroke-2" />
+                                                    <span>Free cancellation within 24 hours</span>
+                                                </div>
+                                            )}
 
                                             {/* Cart hold countdown */}
                                             <div className={`flex items-center gap-2 text-sm font-medium mb-4 ${cartItemExpiresAt(item) - now < 5 * 60 * 1000 ? "text-red-600" : "text-orange-600"}`}>
@@ -959,7 +961,7 @@ export default function CartPage() {
 
                                 <div className="flex items-center gap-2 text-sm text-gray-600">
                                     <Check size={18} className="text-teal-600" />
-                                    <span>Free cancellation <br /><span className="text-gray-400 text-xs">Until 24 hours before activity</span></span>
+                                    <span>Free cancellation within 24 hours <br /><span className="text-gray-400 text-xs">Until 24 hours before activity</span></span>
                                 </div>
                             </div>
 

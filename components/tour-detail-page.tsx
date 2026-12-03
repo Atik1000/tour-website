@@ -34,7 +34,8 @@ import {
   TourTimeSlot,
   addToCart,
   AddToCartPayload,
-  getRecommendedTours
+  getRecommendedTours,
+  tourDurationLabel
 } from "@/services/tourService"
 import { getTravelerLimits, clampTravelerCounts } from "@/lib/travelers"
 import { TicketsLeft } from "@/components/tickets-left"
@@ -775,10 +776,12 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
             {/* Top Rated Badge */}
             <div className="bg-blue-900 text-white px-3 py-1 rounded font-semibold text-sm">Top rated</div>
 
-            {/* Rating and Reviews */}
-            <div className="flex items-center gap-2">
-              <span className="text-gray-600 text-sm">• Activity provider: {tour.duration_days} day(s)</span>
-            </div>
+            {tourDurationLabel(tour) && (
+              <div className="flex items-center gap-1.5 text-gray-600 text-sm">
+                <Clock size={14} />
+                <span>Duration: {tourDurationLabel(tour)}</span>
+              </div>
+            )}
 
             {/* Action Buttons */}
             <div className="flex gap-2 ml-auto">
@@ -859,7 +862,7 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
                   <div className="flex items-start gap-4">
                     <Check size={24} className="text-teal-600 flex-shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-semibold text-gray-900 text-sm">Free cancellation</p>
+                      <p className="font-semibold text-gray-900 text-sm">Free cancellation within 24 hours</p>
                       <p className="text-gray-600 text-sm">Cancel up to 24 hours in advance for a full refund</p>
                     </div>
                   </div>
@@ -875,11 +878,11 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
                   </div>
                 </div>
 
-                {tour.duration_days && (
+                {tourDurationLabel(tour) && (
                   <div className="flex items-start gap-4">
                     <Clock size={24} className="text-teal-600 flex-shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-semibold text-gray-900 text-sm">Duration {tour.duration_days} day(s)</p>
+                      <p className="font-semibold text-gray-900 text-sm">Duration {tourDurationLabel(tour)}</p>
                       <p className="text-gray-600 text-sm">Check availability to see starting times</p>
                     </div>
                   </div>
@@ -1130,13 +1133,15 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
 
               {/* Benefits */}
               <div className="space-y-3 border-t border-gray-200 pt-4 mb-4">
-                <div className="flex items-start gap-3">
-                  <Check size={20} className="text-teal-600 flex-shrink-0 mt-0.5" />
-                  <div>
-                    <p className="font-semibold text-gray-900 text-sm">Free cancellation</p>
-                    <p className="text-gray-600 text-xs">Cancel up to 24 hours in advance for a full refund</p>
+                {tour.free_cancellation && (
+                  <div className="flex items-start gap-3">
+                    <Check size={20} className="text-teal-600 flex-shrink-0 mt-0.5" />
+                    <div>
+                      <p className="font-semibold text-gray-900 text-sm">Free cancellation within 24 hours</p>
+                      <p className="text-gray-600 text-xs">Cancel up to 24 hours in advance for a full refund</p>
+                    </div>
                   </div>
-                </div>
+                )}
                 <div className="flex items-start gap-3">
                   <Check size={20} className="text-teal-600 flex-shrink-0 mt-0.5" />
                   <div>

@@ -9,7 +9,7 @@ import { useAppDispatch } from "@/lib/hooks"
 import { fetchCartCount } from "@/lib/features/cart/cartSlice"
 
 import { isLoggedIn, getUserProfile, updateUserProfile, profileWhatsApp } from "@/services/authService"
-import { BookingSuccess } from "@/components/booking-success"
+import { BookingSuccess, type BookedTourContact } from "@/components/booking-success"
 import { Loader2, User, Mail, Globe, Check, CheckCircle2, AlertCircle, ShieldCheck, ChevronsUpDown } from "lucide-react"
 import {
     AlertDialog,
@@ -54,6 +54,23 @@ async function travelerLabelsFor(items: TicketCounts[]): Promise<string[]> {
     )))
 }
 
+/**
+ * The contact person of each booked tour, in booking order. The same tour booked
+ * for two time slots is listed once. A tour that fails to load is left out: the
+ * booking already succeeded, so this must never throw.
+ */
+async function tourContactsFor(tourIds: Array<number | string>): Promise<BookedTourContact[]> {
+    const uniqueIds = [...new Set(tourIds.filter(id => id !== undefined && id !== null).map(String))]
+    const tours = await Promise.all(uniqueIds.map(id => getTourById(id).catch(() => null)))
+    return tours.flatMap(tour => tour ? [{
+        tourId: tour.id,
+        tourTitle: tour.title || "Your tour",
+        contactName: tour.contact_person_name || undefined,
+        contactWhatsapp: tour.contact_person_whatsapp || undefined,
+        contactEmail: tour.contact_person_email || undefined,
+    }] : [])
+}
+
 export default function CheckoutPage() {
     const dispatch = useAppDispatch()
     const [loading, setLoading] = useState(true)
@@ -69,6 +86,7 @@ export default function CheckoutPage() {
     const [messageModalContent, setMessageModalContent] = useState("")
     const [onModalClose, setOnModalClose] = useState<(() => void) | null>(null)
     const [bookingDone, setBookingDone] = useState(false)
+    const [tourContacts, setTourContacts] = useState<BookedTourContact[]>([])
 
     const showMessage = (title: string, content: string, onClose?: () => void) => {
         setMessageModalTitle(title)
@@ -235,12 +253,15 @@ export default function CheckoutPage() {
         setLoading(true)
         try {
             let payload: BookingPayload;
+            // Tours in this booking, so the success modal can list each one's contact person
+            let bookedTourIds: Array<number | string> = []
 
             if (isBookNow) {
                 const bookNowDataStr = localStorage.getItem('bookNowData')
                 if (!bookNowDataStr) throw new Error("Missing booking data")
                 const bookNowData = JSON.parse(bookNowDataStr)
 
+                bookedTourIds = [bookNowData?.tour_plan]
                 payload = {
                     book_now: "true",
                     single_item: bookNowData,
@@ -265,6 +286,7 @@ export default function CheckoutPage() {
                     return
                 }
 
+                bookedTourIds = cartItemOrder.map(id => live.find(item => item.id === id)?.tour_plan as number)
                 payload = {
                     // Same order the travelers were collected in
                     cart_item_ids: cartItemOrder,
@@ -294,6 +316,7 @@ export default function CheckoutPage() {
                 localStorage.removeItem('cartItemId')
             }
             localStorage.removeItem('guestCheckoutDetails')
+            setTourContacts(await tourContactsFor(bookedTourIds).catch(() => []))
             setBookingDone(true)
 
         } catch (error: any) {
@@ -500,6 +523,7 @@ export default function CheckoutPage() {
                     name={guestDetails.full_name}
                     email={guestDetails.email}
                     whatsapp={guestDetails.phone.trim()}
+                    tourContacts={tourContacts}
                     onDone={() => { window.location.href = "/" }}
                 />
             )}
