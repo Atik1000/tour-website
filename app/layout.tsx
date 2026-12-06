@@ -14,8 +14,10 @@ const _geist = Geist({ subsets: ["latin"] })
 const _geistMono = Geist_Mono({ subsets: ["latin"] })
 
 export const metadata: Metadata = {
-  title: "City Rome Tickets - Book Tours & Experiences",
-  description: "Discover and book things to do worldwide",
+  title: "City Rome Tickets - Rome Tours, Tickets & Experiences",
+  description:
+    "Book Rome tours and tickets online with City Rome Tickets: Colosseum, Vatican Museums, St. Peter's Basilica and more, with easy booking and local support.",
+  metadataBase: new URL("https://cityrometickets.com"),
   generator: "v0.app",
   icons: {
     icon: [

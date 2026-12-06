@@ -58,16 +58,18 @@ async function loadBlog(slug: string): Promise<Blog | null> {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const blog = await loadBlog(slug);
-  if (!blog) return { title: "Blog post not found - City Rome Tickets" };
+  if (!blog) return { title: "Blog Post Not Found | City Rome Tickets", robots: { index: false, follow: true } };
 
   const image = mediaUrl(blog.cover_image);
+  // Posts without an excerpt still need a description of their own.
+  const description = blog.excerpt?.trim() || `Read "${blog.title}" on the City Rome Tickets travel blog.`;
   return {
-    title: `${blog.title} - City Rome Tickets`,
-    description: blog.excerpt,
+    title: `${blog.title} | City Rome Tickets`,
+    description,
     alternates: { canonical: `https://cityrometickets.com/blog/${blog.slug}` },
     openGraph: {
       title: blog.title,
-      description: blog.excerpt,
+      description,
       type: "article",
       publishedTime: blog.published_at || blog.created_at,
       authors: blog.author ? [blog.author] : undefined,
