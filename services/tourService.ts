@@ -183,7 +183,9 @@ export async function getTourDates(tourId: number | string): Promise<TourDateRes
         throw new Error(errorMessage);
     }
 
-    return response.json();
+    // A date paused by an admin is not offered at all.
+    const data: TourDateResponse = await response.json();
+    return { ...data, results: (data.results || []).filter(date => date.is_active !== false) };
 }
 
 export interface TourTimeSlot {
@@ -195,8 +197,10 @@ export interface TourTimeSlot {
     available_infants: number;
     available_youth: number;
     is_active: boolean;
+    /** Still listed, but no longer bookable. */
+    sold_out?: boolean;
     created_at: string;
-    tour_date: number;
+    tour_date: number | TourDate;
 }
 
 export interface TourTimeSlotResponse {
@@ -225,7 +229,16 @@ export async function getTourTimeSlots(tourDateId: number | string): Promise<Tou
         throw new Error(errorMessage);
     }
 
-    return response.json();
+    // Paused times, and every time of a paused date, are not offered at all.
+    // Sold-out times stay listed so the page can show them as sold out.
+    const data: TourTimeSlotResponse = await response.json();
+    return {
+        ...data,
+        results: (data.results || []).filter(slot =>
+            slot.is_active !== false &&
+            !(slot.tour_date && typeof slot.tour_date === "object" && slot.tour_date.is_active === false)
+        ),
+    };
 }
 
 export interface AddToCartPayload {
@@ -267,6 +280,9 @@ export async function addToCart(payload: AddToCartPayload): Promise<AddToCartRes
         let errorMessage = "Failed to add item to cart";
         if (errorData.non_field_errors && Array.isArray(errorData.non_field_errors)) {
             errorMessage = errorData.non_field_errors[0];
+        } else if (Array.isArray(errorData.time_slot) && typeof errorData.time_slot[0] === "string") {
+            // A time paused or sold out since the page loaded.
+            errorMessage = errorData.time_slot[0];
         } else {
             errorMessage = errorData.message || errorMessage;
         }
@@ -408,6 +424,9 @@ export async function updateCartItem(id: number, payload: Partial<AddToCartPaylo
         let errorMessage = "Failed to update cart item";
         if (errorData.non_field_errors && Array.isArray(errorData.non_field_errors)) {
             errorMessage = errorData.non_field_errors[0];
+        } else if (Array.isArray(errorData.time_slot) && typeof errorData.time_slot[0] === "string") {
+            // A time paused or sold out since the page loaded.
+            errorMessage = errorData.time_slot[0];
         } else {
             errorMessage = errorData.message || errorMessage;
         }
@@ -555,4 +574,35 @@ export async function sendContactMessage(payload: ContactMessage): Promise<any> 
     }
 
     return response.json();
+}
+
+/** The booking cancel endpoint is not on the API yet (404/405). */
+const CANCELLATION_UNAVAILABLE_MESSAGE = "Online cancellation is temporarily unavailable. Please contact our support team to cancel this booking.";
+
+/** Cancel one tour of the signed-in customer's booking. A reason is mandatory. */
+export async function cancelBookingItem(bookingId: number, itemId: number, reason: string): Promise<any> {
+    const token = typeof document !== 'undefined' ? document.cookie.split(';').find((item) => item.trim().startsWith('access_token='))?.split('=')[1] : null;
+    if (!token) throw new Error("Please sign in again to cancel this booking.");
+
+    const response = await fetch(`${API_BASE_URL}/tour/booking/${bookingId}/cancel`, {
+        method: "POST",
+        headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`
+        },
+        body: JSON.stringify({ item_id: itemId, reason }),
+    });
+
+    const data = await response.json().catch(() => null);
+    if (!response.ok) {
+        // An unknown URL answers 404 without a JSON body; a missing booking answers 404 with one.
+        if (response.status === 405 || (response.status === 404 && typeof data?.detail !== "string")) {
+            throw new Error(CANCELLATION_UNAVAILABLE_MESSAGE);
+        }
+        const first = (v: unknown) => (Array.isArray(v) && typeof v[0] === "string" ? v[0] : undefined);
+        throw new Error(
+            first(data?.non_field_errors) || first(data?.reason) || first(data?.item_id) || (typeof data?.detail === "string" ? data.detail : "") || "Failed to cancel this tour."
+        );
+    }
+    return data;
 }

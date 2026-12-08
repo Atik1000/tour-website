@@ -406,6 +406,8 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
   const [selectedTimeSlot, setSelectedTimeSlot] = useState<TourTimeSlot | null>(null)
   const [timeSlots, setTimeSlots] = useState<TourTimeSlot[]>([])
   const [availableDates, setAvailableDates] = useState<TourDate[]>([])
+  const selectedDateRef = useRef<TourDate | null>(null)
+  selectedDateRef.current = selectedDate
   const [datesLoading, setDatesLoading] = useState(false)
   const [recommendedTours, setRecommendedTours] = useState<TourPlan[]>([])
 
@@ -448,6 +450,14 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
           setDatesLoading(true)
           const data = await getTourDates(tourId)
           setAvailableDates(data.results)
+          // A remembered date that is no longer offered (e.g. paused) is dropped
+          if (selectedDateRef.current && !data.results.some(d => d.id === selectedDateRef.current?.id)) {
+            setSelectedDate(null)
+            setSelectedTimeSlot(null)
+            setTimeSlots([])
+            localStorage.removeItem('selectedDate')
+            localStorage.removeItem('selectedTimeSlot')
+          }
         } catch (error) {
           console.error("Failed to fetch tour dates", error)
         } finally {
@@ -467,7 +477,14 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
     try {
       const data = await getTourTimeSlots(dateId)
       setTimeSlots(data.results)
-      setSelectedTimeSlot((prev) => prev ? data.results.find(s => s.id === prev.id) ?? prev : prev)
+      // A remembered slot that is now paused (no longer listed) or sold out is dropped
+      setSelectedTimeSlot((prev) => {
+        if (!prev) return prev
+        const fresh = data.results.find(s => s.id === prev.id)
+        if (fresh && !fresh.sold_out) return fresh
+        localStorage.removeItem('selectedTimeSlot')
+        return null
+      })
     } catch (error) {
       console.error("Failed to fetch time slots", error)
     }
@@ -928,15 +945,17 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
                 </div>
               )}
 
-              {tour.contact_person_name && (
+              {(tour.contact_person_name || whatsappDigits || tour.contact_person_email) && (
                 <div className="mb-12">
                   <div className="border border-gray-200 rounded-lg p-6">
                     <h3 className="text-xl font-semibold text-gray-900 mb-4">Contact person</h3>
                     <div className="space-y-3 text-sm">
-                      <div className="flex items-center gap-3 text-gray-900 font-semibold">
-                        <User size={18} className="text-gray-600 flex-shrink-0" />
-                        <span>{tour.contact_person_name}</span>
-                      </div>
+                      {tour.contact_person_name && (
+                        <div className="flex items-center gap-3 text-gray-900 font-semibold">
+                          <User size={18} className="text-gray-600 flex-shrink-0" />
+                          <span>{tour.contact_person_name}</span>
+                        </div>
+                      )}
                       {whatsappDigits && (
                         <a
                           href={`https://wa.me/${whatsappDigits}`}
@@ -988,6 +1007,7 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
               </div>
 
               {/* Includes & Excludes */}
+              {(tour.includes?.length > 0 || tour.excludes?.length > 0) && (
               <div className="mb-12 grid grid-cols-1 md:grid-cols-2 gap-8">
                 {tour.includes && tour.includes.length > 0 && (
                   <div>
@@ -1018,8 +1038,10 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
                   </div>
                 )}
               </div>
+              )}
 
-              {/* Important Information */}
+              {/* Important Information: every list is optional, so hide the section when all are empty */}
+              {(tour.not_suitable_for?.length > 0 || tour.not_allowed?.length > 0 || tour.know_before_you_go?.length > 0) && (
               <div className="mb-12">
                 <h2 className="text-xl font-semibold text-gray-900 mb-6">Important information</h2>
                 <div className="grid grid-cols-1 md:grid-cols-1 gap-8">
@@ -1061,6 +1083,7 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
                   </div>
                 </div>
               </div>
+              )}
             </div>
           </div>
 

@@ -29,7 +29,8 @@ import {
     TourPlan,
     TourTimeSlot,
     addToCart,
-    AddToCartPayload
+    AddToCartPayload,
+    tourDurationLabel
 } from "@/services/tourService"
 import { getTravelerLimits, clampTravelerCounts } from "@/lib/travelers"
 import { TicketsLeft } from "@/components/tickets-left"
@@ -366,6 +367,8 @@ export default function TourAvailabilityPage({ tourId }: { tourId: number }) {
     const [timeSlots, setTimeSlots] = useState<TourTimeSlot[]>([])
     const [availableDates, setAvailableDates] = useState<TourDate[]>([])
     const [datesLoading, setDatesLoading] = useState(false)
+    const selectedDateRef = useRef<TourDate | null>(null)
+    selectedDateRef.current = selectedDate
 
     const [counts, setCounts] = useState(() => {
         if (typeof window !== 'undefined') {
@@ -406,6 +409,15 @@ export default function TourAvailabilityPage({ tourId }: { tourId: number }) {
                     setDatesLoading(true)
                     const data = await getTourDates(tourId)
                     setAvailableDates(data.results)
+                    // A remembered date that is no longer offered (e.g. paused) is dropped
+                    if (selectedDateRef.current && !data.results.some(d => d.id === selectedDateRef.current?.id)) {
+                        setSelectedDate(null)
+                        setSelectedTimeSlot(null)
+                        setTimeSlots([])
+                        setShowBookingButtons(false)
+                        localStorage.removeItem('selectedDate')
+                        localStorage.removeItem('selectedTimeSlot')
+                    }
                 } catch (error) {
                     console.error("Failed to fetch tour dates", error)
                 } finally {
@@ -420,12 +432,19 @@ export default function TourAvailabilityPage({ tourId }: { tourId: number }) {
         if (selectedTimeSlot) localStorage.setItem('selectedTimeSlot', JSON.stringify(selectedTimeSlot))
     }, [selectedTimeSlot])
 
-    // Fetch time slots; the selected slot is refreshed too so its remaining tickets stay current
+    // Fetch time slots; the selected slot is refreshed too so its remaining tickets stay current.
+    // A selected slot that is now paused (no longer listed) or sold out is deselected.
     const refreshTimeSlots = async (dateId: number) => {
         try {
             const data = await getTourTimeSlots(dateId)
             setTimeSlots(data.results)
-            setSelectedTimeSlot((prev) => prev ? data.results.find(s => s.id === prev.id) ?? prev : prev)
+            setSelectedTimeSlot((prev) => {
+                if (!prev) return prev
+                const fresh = data.results.find(s => s.id === prev.id)
+                if (fresh && !fresh.sold_out) return fresh
+                localStorage.removeItem('selectedTimeSlot')
+                return null
+            })
         } catch (error) {
             console.error("Failed to fetch time slots", error)
         }
@@ -495,6 +514,10 @@ export default function TourAvailabilityPage({ tourId }: { tourId: number }) {
             showMessage("Missing Selection", "Please select a date and time slot first")
             return
         }
+        if (selectedTimeSlot.sold_out) {
+            showMessage("Sold out", "This time is sold out. Please choose another time.")
+            return
+        }
 
         try {
             setIsCartLoading(true)
@@ -553,6 +576,10 @@ export default function TourAvailabilityPage({ tourId }: { tourId: number }) {
         // }
         if (!tour || !selectedDate || !selectedTimeSlot) {
             showMessage("Missing Selection", "Please select a date and time slot first")
+            return
+        }
+        if (selectedTimeSlot.sold_out) {
+            showMessage("Sold out", "This time is sold out. Please choose another time.")
             return
         }
         setIsBookingLoading(true)
@@ -751,6 +778,19 @@ export default function TourAvailabilityPage({ tourId }: { tourId: number }) {
                             <div className="flex flex-wrap gap-3">
                                 {timeSlots.map(slot => {
                                     const isSelected = selectedTimeSlot?.id === slot.id
+                                    if (slot.sold_out) {
+                                        return (
+                                            <span
+                                                key={slot.id}
+                                                aria-disabled="true"
+                                                title="Sold out"
+                                                className="flex flex-col items-center px-6 py-1 rounded-lg border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-400 cursor-not-allowed"
+                                            >
+                                                <span className="line-through">{slot.start_time.split(':').slice(0, 2).join(':')}</span>
+                                                <span className="text-[10px] font-bold uppercase tracking-wide text-red-600">Sold out</span>
+                                            </span>
+                                        )
+                                    }
                                     return (
                                         <button
                                             key={slot.id}
@@ -774,10 +814,12 @@ export default function TourAvailabilityPage({ tourId }: { tourId: number }) {
                         <h3 className="font-semibold text-gray-900 text-lg mb-4">{tour.title}</h3>
 
                         <div className="flex flex-wrap gap-6 mb-4">
-                            <div className="flex items-center gap-2">
-                                <Clock size={20} className="text-gray-600" />
-                                <span className="text-gray-700 font-medium">14 hours</span>
-                            </div>
+                            {tourDurationLabel(tour) && (
+                                <div className="flex items-center gap-2">
+                                    <Clock size={20} className="text-gray-600" />
+                                    <span className="text-gray-700 font-medium">{tourDurationLabel(tour)}</span>
+                                </div>
+                            )}
                             <div className="flex items-center gap-2">
                                 <Users size={20} className="text-gray-600" />
                                 <span className="text-gray-700 font-medium">Guide: English</span>

@@ -571,7 +571,8 @@ export default function CartPage() {
                     }
                 }
                 setEditSelectedDate(foundDate)
-                setEditSelectedTimeSlot(foundSlot)
+                // A time that has since been marked sold out must be replaced by another one
+                setEditSelectedTimeSlot(foundSlot?.sold_out ? null : foundSlot)
             }
 
             // Allow showing booking buttons (time slots) immediately since we have data
@@ -610,6 +611,10 @@ export default function CartPage() {
     const handleUpdateItem = async (itemId: number, tourId: number) => {
         if (!editSelectedDate || !editSelectedTimeSlot) {
             showMessage("Missing Selection", "Please select date and time")
+            return
+        }
+        if (editSelectedTimeSlot.sold_out) {
+            showMessage("Sold out", "This time is sold out. Please choose another time.")
             return
         }
 
@@ -858,6 +863,19 @@ export default function CartPage() {
                                                                     <div className="flex flex-wrap gap-3">
                                                                         {editTimeSlots.map(slot => {
                                                                             const isSelected = editSelectedTimeSlot?.id === slot.id
+                                                                            if (slot.sold_out) {
+                                                                                return (
+                                                                                    <span
+                                                                                        key={slot.id}
+                                                                                        aria-disabled="true"
+                                                                                        title="Sold out"
+                                                                                        className="flex flex-col items-center px-6 py-1 rounded-lg border border-gray-200 bg-gray-50 text-sm font-semibold text-gray-400 cursor-not-allowed"
+                                                                                    >
+                                                                                        <span className="line-through">{slot.start_time.split(':').slice(0, 2).join(':')}</span>
+                                                                                        <span className="text-[10px] font-bold uppercase tracking-wide text-red-600">Sold out</span>
+                                                                                    </span>
+                                                                                )
+                                                                            }
                                                                             return (
                                                                                 <button
                                                                                     key={slot.id}

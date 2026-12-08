@@ -5,7 +5,8 @@ import Navbar from "@/components/navbar"
 import Footer from "@/components/footer"
 import { User, Bell, CreditCard, ChevronDown, Loader2, AlertTriangle, Trash2, History, Calendar, DollarSign, Tag } from "lucide-react"
 import { getUserProfile, updateUserProfile, deleteUserAccount, removeTokens, profileWhatsApp } from "@/services/authService"
-import { getBookingHistory } from "@/services/tourService"
+import { getBookingHistory, cancelBookingItem } from "@/services/tourService"
+import { canCustomerCancel } from "@/lib/cancellation"
 import { WhatsAppInput, parseWhatsApp } from "@/components/whatsapp-input"
 import { useRouter } from "next/navigation"
 import {
@@ -19,27 +20,30 @@ import {
     AlertDialogTitle,
 } from "@/components/ui/alert-dialog"
 
-type BookingStatus = 'processing' | 'confirmed' | 'cancelled'
+type BookingStatus = 'processing' | 'confirmed' | 'completed' | 'cancelled'
 
 const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
     processing: 'Processing',
     confirmed: 'Confirmed',
+    completed: 'Completed',
     cancelled: 'Cancelled',
 }
 
 const BOOKING_STATUS_STYLES: Record<BookingStatus, string> = {
     processing: 'bg-amber-50 text-amber-600',
     confirmed: 'bg-green-50 text-green-600',
+    completed: 'bg-blue-50 text-blue-600',
     cancelled: 'bg-red-50 text-red-600',
 }
 
-// Older bookings may still carry open / in_review / accepted / completed.
+// Older bookings may still carry open / in_review / accepted.
 const toBookingStatus = (status?: string | null): BookingStatus => {
     switch ((status || '').toLowerCase()) {
         case 'accepted':
-        case 'completed':
         case 'confirmed':
             return 'confirmed'
+        case 'completed':
+            return 'completed'
         case 'cancelled':
         case 'canceled':
             return 'cancelled'
@@ -58,6 +62,11 @@ export default function SettingsPage() {
     const [activeTab, setActiveTab] = useState<'personal' | 'history'>('personal')
     const [bookings, setBookings] = useState<any[]>([])
     const [bookingsLoading, setBookingsLoading] = useState(false)
+    // The tour the customer is about to cancel, with the mandatory reason.
+    const [cancelTarget, setCancelTarget] = useState<{ bookingId: number; itemId: number; title: string } | null>(null)
+    const [cancelReason, setCancelReason] = useState('')
+    const [cancelError, setCancelError] = useState('')
+    const [cancelLoading, setCancelLoading] = useState(false)
 
     // Alert Dialog state
     const [alertDialogState, setAlertDialogState] = useState<{
@@ -142,6 +151,32 @@ export default function SettingsPage() {
             console.error("Failed to fetch bookings", err)
         } finally {
             setBookingsLoading(false)
+        }
+    }
+
+    const openCancel = (bookingId: number, itemId: number, title: string) => {
+        setCancelTarget({ bookingId, itemId, title })
+        setCancelReason('')
+        setCancelError('')
+    }
+
+    const handleCancelConfirm = async () => {
+        if (!cancelTarget) return
+        const reason = cancelReason.trim()
+        if (!reason) {
+            setCancelError('Please tell us why you are cancelling.')
+            return
+        }
+        setCancelLoading(true)
+        try {
+            await cancelBookingItem(cancelTarget.bookingId, cancelTarget.itemId, reason)
+            setCancelTarget(null)
+            showAlert('Tour cancelled', `"${cancelTarget.title}" has been cancelled.`, 'info')
+            fetchBookings()
+        } catch (err: any) {
+            setCancelError(err?.message || 'Failed to cancel this tour.')
+        } finally {
+            setCancelLoading(false)
         }
     }
 
@@ -385,13 +420,16 @@ export default function SettingsPage() {
                                             <thead>
                                                 <tr className="bg-[#F5F7FA] border-b border-gray-100">
                                                     <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-gray-600">Booking ID</th>
-                                                    <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-gray-600">Date</th>
+                                                    <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-gray-600">Booked on</th>
+                                                    <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-gray-600">Tours</th>
                                                     <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-gray-600">Total Price</th>
                                                     <th className="px-6 py-4 text-xs font-bold uppercase tracking-wider text-gray-600">Status</th>
                                                 </tr>
                                             </thead>
                                             <tbody className="divide-y divide-gray-50">
-                                                {bookings.map((booking) => (
+                                                {bookings.map((booking) => {
+                                                    const bookingStatus = toBookingStatus(booking.status)
+                                                    return (
                                                     <tr key={booking.id} className="hover:bg-gray-50 transition-colors">
                                                         <td className="px-6 py-5">
                                                             <div className="flex items-center gap-2">
@@ -405,6 +443,44 @@ export default function SettingsPage() {
                                                                 <span>{new Date(booking.created_at).toLocaleDateString()}</span>
                                                             </div>
                                                         </td>
+                                                        <td className="px-6 py-5 min-w-[260px]">
+                                                            <ul className="space-y-3">
+                                                                {(Array.isArray(booking.items) ? booking.items : []).map((item: any) => {
+                                                                    const tour = item.tour_plan && typeof item.tour_plan === 'object' ? item.tour_plan : null
+                                                                    const slot = item.time_slot && typeof item.time_slot === 'object' ? item.time_slot : null
+                                                                    const title = tour?.title || 'Tour'
+                                                                    const itemCancelled = item.status === 'cancelled' || bookingStatus === 'cancelled'
+                                                                    return (
+                                                                        <li key={item.id} className="text-sm">
+                                                                            <p className={`font-semibold text-[#051036] ${itemCancelled ? 'line-through opacity-60' : ''}`}>{title}</p>
+                                                                            {slot?.tour_date?.date && slot.start_time && (
+                                                                                <p className="text-gray-500">
+                                                                                    {new Date(slot.tour_date.date + 'T00:00:00').toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })}
+                                                                                    {' · '}{String(slot.start_time).slice(0, 5)}
+                                                                                </p>
+                                                                            )}
+                                                                            {item.status === 'cancelled' && bookingStatus !== 'cancelled' && (
+                                                                                <>
+                                                                                    <span className={`mt-1 inline-block rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${BOOKING_STATUS_STYLES.cancelled}`}>Cancelled</span>
+                                                                                    {item.cancelled_reason && (
+                                                                                        <p className="mt-1 text-xs text-gray-500 break-words">Reason: {item.cancelled_reason}</p>
+                                                                                    )}
+                                                                                </>
+                                                                            )}
+                                                                            {canCustomerCancel({ status: bookingStatus }, item) && (
+                                                                                <button
+                                                                                    type="button"
+                                                                                    onClick={() => openCancel(booking.id, item.id, title)}
+                                                                                    className="mt-1 block cursor-pointer text-xs font-bold text-red-600 underline-offset-4 hover:underline"
+                                                                                >
+                                                                                    Cancel this tour
+                                                                                </button>
+                                                                            )}
+                                                                        </li>
+                                                                    )
+                                                                })}
+                                                            </ul>
+                                                        </td>
                                                         <td className="px-6 py-5">
                                                             <div className="flex items-center gap-1 text-green-600 font-bold">
                                                                 <DollarSign size={16} />
@@ -412,12 +488,16 @@ export default function SettingsPage() {
                                                             </div>
                                                         </td>
                                                         <td className="px-6 py-5">
-                                                            <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${BOOKING_STATUS_STYLES[toBookingStatus(booking.status)]}`}>
-                                                                {BOOKING_STATUS_LABELS[toBookingStatus(booking.status)]}
+                                                            <span className={`px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide ${BOOKING_STATUS_STYLES[bookingStatus]}`}>
+                                                                {BOOKING_STATUS_LABELS[bookingStatus]}
                                                             </span>
+                                                            {bookingStatus === 'cancelled' && booking.cancelled_reason && (
+                                                                <p className="mt-2 max-w-[220px] text-xs text-gray-500 break-words">Reason: {booking.cancelled_reason}</p>
+                                                            )}
                                                         </td>
                                                     </tr>
-                                                ))}
+                                                    )
+                                                })}
                                             </tbody>
                                         </table>
                                     </div>
@@ -457,6 +537,54 @@ export default function SettingsPage() {
                                     Cancel
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                </div>
+            )}
+
+            {/* Cancel Tour Modal: the reason is mandatory */}
+            {cancelTarget && (
+                <div
+                    className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 backdrop-blur-sm animate-in fade-in duration-200"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="cancel-tour-title"
+                >
+                    <div className="bg-white rounded-2xl p-8 max-w-md w-full mx-4 shadow-2xl">
+                        <h2 id="cancel-tour-title" className="text-2xl font-bold text-[#051036] mb-2">Cancel this tour?</h2>
+                        <p className="text-gray-500 mb-5">
+                            You are cancelling <span className="font-semibold text-[#051036]">{cancelTarget.title}</span>. This cannot be undone.
+                        </p>
+                        <label htmlFor="cancel-reason" className="block text-sm font-bold text-[#051036] mb-2">
+                            Reason for cancellation <span className="text-red-600">*</span>
+                        </label>
+                        <textarea
+                            id="cancel-reason"
+                            value={cancelReason}
+                            onChange={(e) => { setCancelReason(e.target.value); setCancelError('') }}
+                            rows={4}
+                            maxLength={1000}
+                            placeholder="Please tell us why you are cancelling"
+                            aria-invalid={cancelError ? true : undefined}
+                            className="w-full px-4 py-3 border border-gray-300 rounded-lg focus:border-[#1A2B49] outline-none transition font-medium bg-white"
+                        />
+                        {cancelError && <p role="alert" className="mt-2 text-sm font-medium text-red-600">{cancelError}</p>}
+                        <div className="mt-6 flex flex-col sm:flex-row gap-3 w-full">
+                            <button
+                                onClick={handleCancelConfirm}
+                                disabled={cancelLoading}
+                                className="flex-1 cursor-pointer bg-red-600 text-white font-bold py-3 px-6 rounded-xl hover:bg-red-700 transition flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                                {cancelLoading && <Loader2 size={18} className="animate-spin" />}
+                                Cancel tour
+                            </button>
+                            <button
+                                onClick={() => setCancelTarget(null)}
+                                disabled={cancelLoading}
+                                className="flex-1 cursor-pointer bg-gray-100 text-gray-700 font-bold py-3 px-6 rounded-xl hover:bg-gray-200 transition disabled:opacity-50"
+                            >
+                                Keep booking
+                            </button>
                         </div>
                     </div>
                 </div>

@@ -39,8 +39,8 @@ const confetti = Array.from({ length: 28 }, (_, i) => {
 })
 
 export function BookingSuccess({ name, email, whatsapp, tourContacts = [], onDone }: BookingSuccessProps) {
-    // Only tours that actually have a way to be reached are worth listing.
-    const contacts = tourContacts.filter((c) => c.contactWhatsapp || c.contactEmail)
+    // Every contact field is optional; a tour is listed when it has at least one.
+    const contacts = tourContacts.filter((c) => c.contactName || c.contactWhatsapp || c.contactEmail)
     const reduceMotion = useReducedMotion()
     const firstName = name?.trim().split(/\s+/)[0]
 
