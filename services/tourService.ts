@@ -54,18 +54,26 @@ export interface TourPlan {
     duration_hours_max?: number | string | null;
     /** Ready-to-show text from the API, when it sends one. */
     duration_label?: string | null;
+    /** "live" = live guide in English (default when absent) | "audio" = audio guide. */
+    guide_type?: "live" | "audio" | null;
     status: string;
     is_active: boolean;
     created_at: string;
     updated_at: string;
 }
 
-const hoursText = (n: number) => String(Math.round(n * 100) / 100);
+/** Hours as hours + minutes: 2.5 -> "2h 30m", 2 -> "2h", 0.75 -> "45m". */
+export function formatHoursMinutes(hours: number): string {
+    const total = Math.round(hours * 60);
+    const h = Math.floor(total / 60);
+    const m = total % 60;
+    if (h && m) return `${h}h ${m}m`;
+    return h ? `${h}h` : `${m}m`;
+}
 
-/** Duration text for a tour: "2 - 3 hours", "1 hour", or "" when none is set. */
+/** Duration text for a tour: "2h 30m - 3h", "1h", or "" when none is set. */
 export function tourDurationLabel(tour?: Pick<TourPlan, "duration_label" | "duration_hours_min" | "duration_hours_max"> | null): string {
     if (!tour) return "";
-    if (tour.duration_label) return tour.duration_label;
     const toNumber = (v?: number | string | null) => {
         if (v === null || v === undefined || String(v).trim() === "") return null;
         const n = Number(v);
@@ -73,9 +81,11 @@ export function tourDurationLabel(tour?: Pick<TourPlan, "duration_label" | "dura
     };
     const lo = toNumber(tour.duration_hours_min) ?? toNumber(tour.duration_hours_max);
     const hi = toNumber(tour.duration_hours_max) ?? toNumber(tour.duration_hours_min);
-    if (lo === null || hi === null) return "";
-    if (lo === hi) return `${hoursText(lo)} ${lo === 1 ? "hour" : "hours"}`;
-    return `${hoursText(Math.min(lo, hi))} - ${hoursText(Math.max(lo, hi))} hours`;
+    // Numbers win over the API's ready-made label, which shows decimals ("2 - 2.5 hours").
+    if (lo === null || hi === null) return tour.duration_label || "";
+    const a = formatHoursMinutes(Math.min(lo, hi));
+    const b = formatHoursMinutes(Math.max(lo, hi));
+    return a === b ? a : `${a} - ${b}`;
 }
 
 export interface TourPlanResponse {

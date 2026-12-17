@@ -24,7 +24,8 @@ import {
   MapPin,
   Mail,
   MessageCircle,
-  User
+  User,
+  Headphones,
 } from "lucide-react"
 import Link from "next/link"
 import {
@@ -799,6 +800,11 @@ export default function TourDetailPage({ tourId }: { tourId: number }) {
                 <span>Duration: {tourDurationLabel(tour)}</span>
               </div>
             )}
+
+            <div className="flex items-center gap-1.5 text-gray-600 text-sm">
+              {tour.guide_type === "audio" ? <Headphones size={14} /> : <Users size={14} />}
+              <span>{tour.guide_type === "audio" ? "Audio guide" : "Guide: English"}</span>
+            </div>
 
             {/* Action Buttons */}
             <div className="flex gap-2 ml-auto">

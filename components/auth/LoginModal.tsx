@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { PasswordInput } from "@/components/auth/password-input"
 import { X, Loader2, AlertTriangle, CheckCircle2 } from "lucide-react"
 import { loginUser, setTokens } from "@/services/authService"
 
@@ -104,9 +105,8 @@ export function LoginModal({ isOpen, onClose, onSwitchToRegister, onLoginSuccess
                                     Forgot password?
                                 </button>
                             </div>
-                            <input
+                            <PasswordInput
                                 name="password"
-                                type="password"
                                 required
                                 value={formData.password}
                                 onChange={handleChange}

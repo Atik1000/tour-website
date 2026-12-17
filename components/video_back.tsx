@@ -1,17 +1,25 @@
 import SnowEffect from "./snow_effect"
 
-export default function VideoBackgroundPage() {
+/** CTA section. `image` (chosen in the admin) replaces the background video when set. */
+export default function VideoBackgroundPage({ image = "" }: { image?: string }) {
   return (
     <main className="relative w-full min-h-screen overflow-hidden">
-      {/* Video background */}
-      <video
-        className="absolute inset-0 w-full h-full object-cover brightness-50"
-        src="/s_tour.mp4"
-        autoPlay
-        muted
-        loop
-        playsInline
-      />
+      {image ? (
+        <img
+          src={image}
+          alt=""
+          className="absolute inset-0 w-full h-full object-cover brightness-50"
+        />
+      ) : (
+        <video
+          className="absolute inset-0 w-full h-full object-cover brightness-50"
+          src="/s_tour.mp4"
+          autoPlay
+          muted
+          loop
+          playsInline
+        />
+      )}
 
       {/* Dark overlay */}
       <div className="absolute inset-0 bg-black/50" />

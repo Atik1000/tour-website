@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { PasswordInput } from "@/components/auth/password-input"
 import { X, Loader2, AlertTriangle, CheckCircle2 } from "lucide-react"
 import { registerUser } from "@/services/authService"
 import { WhatsAppInput } from "@/components/whatsapp-input"
@@ -146,9 +147,8 @@ export function RegisterModal({ isOpen, onClose, onSwitchToLogin }: RegisterModa
 
                         <div className="space-y-1.5">
                             <label className="text-sm font-medium text-[#051036]">Password</label>
-                            <input
+                            <PasswordInput
                                 name="password"
-                                type="password"
                                 required
                                 value={formData.password}
                                 onChange={handleChange}

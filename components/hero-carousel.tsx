@@ -1,7 +1,10 @@
 "use client"
 
 import { useEffect, useState, useRef } from "react"
-import { Search } from "lucide-react"
+import { Search, CalendarDays, ChevronDown, ArrowRight } from "lucide-react"
+import { format } from "date-fns"
+import { Calendar } from "@/components/ui/calendar"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useRouter } from "next/navigation"
 import { API_BASE_URL } from "@/services/authService";
 import { mediaUrl } from "@/lib/media"
@@ -14,29 +17,27 @@ interface TourSuggestion {
   featured_image?: string
 }
 
-export default function HeroCarousel() {
+/** `image`: hero picture chosen in the admin; "" = rotate the built-in slides. */
+export default function HeroCarousel({ image = "" }: { image?: string }) {
   const [currentSlide, setCurrentSlide] = useState(0)
   const [searchQuery, setSearchQuery] = useState("")
+  const [date, setDate] = useState<Date | undefined>(undefined)
+  const [dateOpen, setDateOpen] = useState(false)
   const [suggestions, setSuggestions] = useState<TourSuggestion[]>([])
   const [showSuggestions, setShowSuggestions] = useState(false)
   const [isLoading, setIsLoading] = useState(false)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
 
-  const slides = [
-    {
-      image: "/images/carousel2.jpg",
-      title: "Discover & Book things to do",
-      subtitle: "Find places and things to do",
-    },
-    {
-      image: "/images/carousel1.jpg",
-      title: "Your Partner in Global Exploration",
-      subtitle: "Find places and things to do",
-    },
-  ]
+  const slides = image
+    ? [{ image, alt: "Rome" }]
+    : [
+        { image: "/images/carousel2.jpg", alt: "Rome" },
+        { image: "/images/carousel1.jpg", alt: "Rome" },
+      ]
 
   useEffect(() => {
+    if (slides.length < 2) return
     const timer = setInterval(() => {
       setCurrentSlide((prev) => (prev + 1) % slides.length)
     }, 5000)
@@ -90,10 +91,13 @@ export default function HeroCarousel() {
     router.push(`/tour/${id}`)
   }
 
+  // Same listing URL as before; the date rides along as ?date=yyyy-MM-dd.
   const handleSearch = () => {
-    if (searchQuery.trim()) {
-      router.push(`/tour?search=${encodeURIComponent(searchQuery.trim())}`)
-    }
+    const params = new URLSearchParams()
+    if (searchQuery.trim()) params.set("search", searchQuery.trim())
+    if (date) params.set("date", format(date, "yyyy-MM-dd"))
+    const query = params.toString()
+    router.push(query ? `/tour?${query}` : "/tour")
   }
 
   const getImageSrc = (tour: TourSuggestion) => {
@@ -103,49 +107,114 @@ export default function HeroCarousel() {
   }
 
   return (
-    <div className="relative w-full h-96 sm:h-[500px] z-20">
-      {/* Slide */}
-      <div className="relative w-full h-full">
+    <section className="relative z-20 w-full">
+      <div className="relative min-h-[570px] sm:min-h-[620px] lg:min-h-[650px]">
+        {/* Background: the admin's hero picture, or the rotating slides */}
         <div className="absolute inset-0 overflow-hidden">
-          <img
-            src={slides[currentSlide].image || "/placeholder.svg"}
-            alt="Hero carousel"
-            className="w-full h-full object-cover blur-[1px] brightness-40"
-          />
+          {slides.map((slide, index) => (
+            <img
+              key={slide.image}
+              src={slide.image}
+              alt={slide.alt}
+              aria-hidden={index !== currentSlide}
+              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${index === currentSlide ? "opacity-100" : "opacity-0"}`}
+            />
+          ))}
+          <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.3)_47%,rgba(0,0,0,.55))]" />
         </div>
 
         {/* Content */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4 sm:px-6">
-          <h1 className="text-3xl sm:text-5xl font-semibold text-white mb-6 sm:mb-8 text-balance">
-            {slides[currentSlide].title}
+        <div className="relative mx-auto flex min-h-[570px] max-w-5xl flex-col items-center justify-center px-5 pb-12 pt-5 text-center sm:min-h-[620px] lg:min-h-[650px]">
+          <h1 className="max-w-3xl font-serif text-[2.9rem] font-semibold leading-[.98] tracking-[-.035em] text-white drop-shadow-sm sm:text-6xl lg:text-[4.65rem]">
+            Rome is yours<br />to explore.
           </h1>
 
-          {/* Search (mobile-friendly) */}
-          <div className="w-full max-w-lg lg:max-w-lg md:max-w-lg sm:max-w-sm" ref={wrapperRef}>
-            <div className="bg-white/95 backdrop-blur rounded-2xl sm:rounded-full shadow-lg p-2 relative">
-              <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-2 sm:gap-0">
-                <div className="flex items-center gap-3 px-4 sm:px-6 py-3 sm:py-4">
-                  <Search className="w-5 h-5 text-muted-foreground shrink-0" />
-                  <input
-                    type="text"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    onFocus={() => {
-                      if (suggestions.length > 0) setShowSuggestions(true)
-                    }}
-                    placeholder={slides[currentSlide].subtitle}
-                    className="w-full bg-transparent text-foreground placeholder:text-muted-foreground focus:outline-none"
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleSearch()
-                    }}
-                  />
+          <p className="mt-5 max-w-xl text-base font-normal leading-relaxed text-white/95 sm:text-xl">
+            Book landmark tickets and guided tours with local experts.
+          </p>
+
+          {/* Search card */}
+          <div className="mt-9 w-full max-w-3xl text-left" ref={wrapperRef}>
+            <div className="relative rounded-xl bg-white p-2 shadow-[0_14px_34px_rgba(0,0,0,.25)] sm:p-2.5">
+              <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:gap-0">
+                {/* Experience */}
+                <div className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 sm:px-4">
+                  <Search className="h-5 w-5 shrink-0 text-gray-500" strokeWidth={1.8} />
+                  <div className="min-w-0 flex-1">
+                    <label htmlFor="hero-search" className="block text-[13px] font-bold leading-tight text-gray-900">
+                      Experience
+                    </label>
+                    <input
+                      id="hero-search"
+                      type="text"
+                      value={searchQuery}
+                      onChange={(e) => setSearchQuery(e.target.value)}
+                      onFocus={() => {
+                        if (suggestions.length > 0) setShowSuggestions(true)
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") handleSearch()
+                      }}
+                      placeholder="Search tours and landmarks"
+                      className="w-full bg-transparent text-sm text-gray-900 placeholder:text-gray-400 focus:outline-none"
+                    />
+                  </div>
                 </div>
 
+                <span aria-hidden="true" className="hidden h-11 w-px shrink-0 bg-gray-200 lg:block" />
+
+                {/* Date */}
+                <Popover open={dateOpen} onOpenChange={setDateOpen}>
+                  <PopoverTrigger asChild>
+                    <button
+                      type="button"
+                      className="flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors hover:bg-gray-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#ff5533]/40 sm:px-4 lg:w-[210px]"
+                    >
+                      <CalendarDays className="h-5 w-5 shrink-0 text-gray-500" strokeWidth={1.8} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[13px] font-bold leading-tight text-gray-900">Date</span>
+                        <span className="block truncate text-sm text-gray-500">
+                          {date ? format(date, "EEE, d MMM yyyy") : "Choose a date"}
+                        </span>
+                      </span>
+                      <ChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
+                    </button>
+                  </PopoverTrigger>
+                  <PopoverContent align="start" className="w-auto p-0">
+                    <Calendar
+                      mode="single"
+                      selected={date}
+                      onSelect={(d) => {
+                        setDate(d)
+                        setDateOpen(false)
+                      }}
+                      disabled={{ before: new Date() }}
+                      autoFocus
+                    />
+                    {date && (
+                      <div className="border-t p-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDate(undefined)
+                            setDateOpen(false)
+                          }}
+                          className="w-full rounded-lg px-3 py-2 text-sm text-gray-600 transition-colors hover:bg-gray-50"
+                        >
+                          Clear date
+                        </button>
+                      </div>
+                    )}
+                  </PopoverContent>
+                </Popover>
+
                 <button
+                  type="button"
                   onClick={handleSearch}
-                  className="w-full sm:w-auto bg-[#ff5533] hover:bg-[#ff5533]/90 text-white font-semibold px-6 sm:px-10 py-3 sm:py-4 transition rounded-xl sm:rounded-full flex items-center justify-center gap-2"
+                  className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-[#ff5533] px-6 py-3.5 text-[15px] font-bold text-white shadow-sm transition-colors hover:bg-[#e84a2a] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-[#ff5533] lg:w-auto"
                 >
-                  <span>Search</span>
+                  Find tours
+                  <ArrowRight size={18} />
                 </button>
               </div>
 
@@ -205,20 +274,6 @@ export default function HeroCarousel() {
           </div>
         </div>
       </div>
-
-      {/* Dots */}
-      <div className="absolute bottom-4 left-1/2 -translate-x-1/2 flex gap-2 z-10">
-        {slides.map((_, index) => (
-          <button
-            key={index}
-            onClick={() => setCurrentSlide(index)}
-            className={`h-3 w-3 rounded-full transition ${index === currentSlide ? "bg-white" : "bg-white/50"
-              }`}
-            aria-label={`Go to slide ${index + 1}`}
-          />
-        ))}
-      </div>
-    </div>
+    </section>
   )
 }
-

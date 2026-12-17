@@ -4,14 +4,16 @@ import ToursSection from "@/components/tours-section"
 import Footer from "@/components/footer"
 import Blogs from "@/components/BlogSection"
 import Video from "@/components/video_back"
+import { getHomepageImages } from "@/lib/site-images"
 
-export default function Home() {
+export default async function Home() {
+  const images = await getHomepageImages()
   return (
     <main className="w-full">
       <Navbar />
-      <HeroCarousel />
+      <HeroCarousel image={images.hero} />
       <ToursSection />
-      <Video/>
+      <Video image={images.cta} />
       <Blogs />
       <Footer />
     </main>

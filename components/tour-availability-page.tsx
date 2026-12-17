@@ -20,7 +20,8 @@ import {
     Car,
     CheckCircle2,
     AlertCircle,
-    ShieldCheck
+    ShieldCheck,
+    Headphones,
 } from "lucide-react"
 import Link from "next/link"
 import {
@@ -821,8 +822,14 @@ export default function TourAvailabilityPage({ tourId }: { tourId: number }) {
                                 </div>
                             )}
                             <div className="flex items-center gap-2">
-                                <Users size={20} className="text-gray-600" />
-                                <span className="text-gray-700 font-medium">Guide: English</span>
+                                {tour.guide_type === "audio" ? (
+                                    <Headphones size={20} className="text-gray-600" />
+                                ) : (
+                                    <Users size={20} className="text-gray-600" />
+                                )}
+                                <span className="text-gray-700 font-medium">
+                                    {tour.guide_type === "audio" ? "Audio guide" : "Guide: English"}
+                                </span>
                             </div>
                         </div>
 
