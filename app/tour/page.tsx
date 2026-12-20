@@ -3,7 +3,8 @@
 import { useEffect, useState, useRef, Suspense } from "react"
 import { getTourPlans, TourPlan } from "@/services/tourService"
 import TourCard from "@/components/tour-card"
-import { ChevronDown, X, Search, Loader2 } from "lucide-react"
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight, X, Search, Loader2 } from "lucide-react"
+import { format, isValid, parseISO } from "date-fns"
 import { useSearchParams, useRouter } from "next/navigation"
 import { API_BASE_URL } from "@/services/authService"
 import { mediaUrl } from "@/lib/media"
@@ -22,12 +23,17 @@ function ToursContent() {
     const [tours, setTours] = useState<TourPlan[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState<string | null>(null)
-    const [page, setPage] = useState(1)
+    const [total, setTotal] = useState(0)
+    const [hasNext, setHasNext] = useState(false)
     const wrapperRef = useRef<HTMLDivElement>(null)
     // Search and filter states
     const searchParams = useSearchParams()
     const router = useRouter()
     const initialSearch = searchParams.get('search') || ""
+    // Day picked in the homepage search (?date=yyyy-MM-dd); anything malformed is ignored.
+    const dateParam = searchParams.get('date') || ""
+    const dateFilter = /^\d{4}-\d{2}-\d{2}$/.test(dateParam) && isValid(parseISO(dateParam)) ? dateParam : ""
+    const dateText = dateFilter ? format(parseISO(dateFilter), "EEE, d MMM yyyy") : ""
     const [searchQuery, setSearchQuery] = useState(initialSearch)
     const [suggestions, setSuggestions] = useState<any[]>([])
     const [showSuggestions, setShowSuggestions] = useState(false)
@@ -36,10 +42,24 @@ function ToursContent() {
     const [durationFilter, setDurationFilter] = useState<string | null>(null)
     const [priceFilter, setPriceFilter] = useState<string | null>(null)
 
+    // The page belongs to one set of filters: changing any of them starts again at page 1,
+    // in the same render, so the old page number is never requested with the new filters.
+    const filterKey = JSON.stringify([initialSearch, dateFilter, durationFilter, priceFilter])
+    const [paging, setPaging] = useState({ key: filterKey, page: 1 })
+    if (paging.key !== filterKey) setPaging({ key: filterKey, page: 1 })
+    const page = paging.key === filterKey ? paging.page : 1
+
+    const goToPage = (next: number) => {
+        setPaging({ key: filterKey, page: next })
+        window.scrollTo({ top: 0 })
+    }
+
     useEffect(() => {
+        let stale = false
         const fetchTours = async () => {
             try {
                 setLoading(true)
+                setError(null)
 
                 const params: any = { page }
                 if (initialSearch) params.search = initialSearch
@@ -66,18 +86,25 @@ function ToursContent() {
                     params.price_adult_min = 1500;
                 }
 
+                if (dateFilter) params.date = dateFilter
+
                 const response = await getTourPlans(params)
-                setTours(response.results)
+                if (!stale) {
+                    setTours(response.results)
+                    setTotal(response.count)
+                    setHasNext(!!response.next)
+                }
             } catch (err) {
-                setError("Failed to load tours")
+                if (!stale) setError("Failed to load tours")
                 console.error(err)
             } finally {
-                setLoading(false)
+                if (!stale) setLoading(false)
             }
         }
 
         fetchTours()
-    }, [page, durationFilter, priceFilter, initialSearch])
+        return () => { stale = true }
+    }, [page, durationFilter, priceFilter, initialSearch, dateFilter])
 
     // Sync search query state with URL parameter
     useEffect(() => {
@@ -98,32 +125,32 @@ function ToursContent() {
 
     const handleDurationChange = (value: string) => {
         setDurationFilter(value === durationFilter ? null : value)
-        setPage(1)
     }
 
     const clearDurationFilter = (e: React.MouseEvent) => {
         e.stopPropagation()
         setDurationFilter(null)
-        setPage(1)
     }
 
     const handlePriceChange = (value: string) => {
         setPriceFilter(value === priceFilter ? null : value)
-        setPage(1)
     }
 
     const clearPriceFilter = (e: React.MouseEvent) => {
         e.stopPropagation()
         setPriceFilter(null)
-        setPage(1)
+    }
+
+    const openListing = (search: string, date: string) => {
+        const params = new URLSearchParams()
+        if (search) params.set("search", search)
+        if (date) params.set("date", date)
+        const query = params.toString()
+        router.push(query ? `/tour?${query}` : "/tour")
     }
 
     const handleSearch = () => {
-        if (searchQuery.trim()) {
-            router.push(`/tour?search=${encodeURIComponent(searchQuery.trim())}`)
-        } else {
-            router.push('/tour')
-        }
+        openListing(searchQuery.trim(), dateFilter)
         setShowSuggestions(false)
     }
 
@@ -261,6 +288,20 @@ function ToursContent() {
                 </div>
                 {/* Filters */}
                 <div className="flex flex-wrap gap-4 mb-8">
+                    {dateFilter && (
+                        <div className="flex h-9 items-center gap-2 rounded-full border border-orange-500 bg-orange-50 px-3 text-xs font-medium text-orange-600">
+                            <CalendarDays size={14} />
+                            {dateText}
+                            <button
+                                type="button"
+                                onClick={() => openListing(initialSearch, "")}
+                                aria-label="Clear date"
+                                className="rounded-full p-0.5 hover:bg-orange-200 cursor-pointer"
+                            >
+                                <X size={14} />
+                            </button>
+                        </div>
+                    )}
                     <Select
                         value={durationFilter || ""}
                         onValueChange={handleDurationChange}
@@ -335,10 +376,37 @@ function ToursContent() {
                     </div>
                 )}
 
+                {/* Pages */}
+                {!loading && !error && (page > 1 || hasNext) && (
+                    <nav aria-label="Pages" className="flex flex-wrap items-center justify-center gap-4 pb-12">
+                        <button
+                            type="button"
+                            onClick={() => goToPage(page - 1)}
+                            disabled={page === 1}
+                            className="flex items-center gap-1 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            <ChevronLeft size={16} /> Previous
+                        </button>
+                        <span className="text-sm text-gray-600">Page {page} · {total} tours</span>
+                        <button
+                            type="button"
+                            onClick={() => goToPage(page + 1)}
+                            disabled={!hasNext}
+                            className="flex items-center gap-1 rounded-full border border-gray-300 bg-white px-4 py-2 text-sm font-medium text-gray-700 transition hover:bg-gray-50 cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                            Next <ChevronRight size={16} />
+                        </button>
+                    </nav>
+                )}
+
                 {/* Empty State */}
                 {!loading && !error && tours.length === 0 && (
                     <div className="text-center py-12">
-                        <p className="text-gray-500 text-[70px]">No tours found.</p>
+                        {dateFilter ? (
+                            <p className="text-gray-500 text-xl">No tours available on {dateText}. Try another date.</p>
+                        ) : (
+                            <p className="text-gray-500 text-[70px]">No tours found.</p>
+                        )}
                     </div>
                 )}
             </div>

@@ -9,6 +9,7 @@ import {
     getTourById,
     getTourDates,
     getTourTimeSlots,
+    findTourSlot,
     updateCartItem,
     getCartItem,
     deleteCartItem,
@@ -490,21 +491,10 @@ export default function CartPage() {
                     let dateStr = ""
                     let timeStr = ""
 
-                    const dates = await getTourDates(tour.id)
-                    let foundDate = null
-                    let foundSlot = null
+                    const found = await findTourSlot(tour.id, item.time_slot)
 
-                    for (const d of dates.results) {
-                        const slots = await getTourTimeSlots(d.id)
-                        const match = slots.results.find(s => s.id === item.time_slot)
-                        if (match) {
-                            foundSlot = match
-                            foundDate = d
-                            break
-                        }
-                    }
-
-                    if (foundDate && foundSlot) {
+                    if (found) {
+                        const { date: foundDate, slot: foundSlot } = found
                         const dateObj = new Date(foundDate.date)
                         dateStr = dateObj.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })
                         const [hours, minutes] = foundSlot.start_time.split(':')
@@ -556,23 +546,11 @@ export default function CartPage() {
             // We need to resolve the Date object and TimeSlot object for the picker
             // We can reuse the logic from loadCart or just do it freshly here
             if (item.tour) {
-                const dates = await getTourDates(item.tour.id)
-                let foundDate = null
-                let foundSlot = null
-
-                for (const d of dates.results) {
-                    const slots = await getTourTimeSlots(d.id)
-                    const match = slots.results.find(s => s.id === freshItem.time_slot)
-                    if (match) {
-                        foundSlot = match
-                        foundDate = d
-                        setEditTimeSlots(slots.results) // Set available slots for that date
-                        break
-                    }
-                }
-                setEditSelectedDate(foundDate)
+                const found = await findTourSlot(item.tour.id, freshItem.time_slot)
+                if (found) setEditTimeSlots(found.slots) // Set available slots for that date
+                setEditSelectedDate(found?.date ?? null)
                 // A time that has since been marked sold out must be replaced by another one
-                setEditSelectedTimeSlot(foundSlot?.sold_out ? null : foundSlot)
+                setEditSelectedTimeSlot(found && !found.slot.sold_out ? found.slot : null)
             }
 
             // Allow showing booking buttons (time slots) immediately since we have data

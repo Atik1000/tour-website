@@ -17,9 +17,8 @@ interface TourSuggestion {
   featured_image?: string
 }
 
-/** `image`: hero picture chosen in the admin; "" = rotate the built-in slides. */
+/** `image`: hero picture chosen in the admin; "" = the built-in picture. */
 export default function HeroCarousel({ image = "" }: { image?: string }) {
-  const [currentSlide, setCurrentSlide] = useState(0)
   const [searchQuery, setSearchQuery] = useState("")
   const [date, setDate] = useState<Date | undefined>(undefined)
   const [dateOpen, setDateOpen] = useState(false)
@@ -29,20 +28,8 @@ export default function HeroCarousel({ image = "" }: { image?: string }) {
   const wrapperRef = useRef<HTMLDivElement>(null)
   const router = useRouter()
 
-  const slides = image
-    ? [{ image, alt: "Rome" }]
-    : [
-        { image: "/images/carousel2.jpg", alt: "Rome" },
-        { image: "/images/carousel1.jpg", alt: "Rome" },
-      ]
-
-  useEffect(() => {
-    if (slides.length < 2) return
-    const timer = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % slides.length)
-    }, 5000)
-    return () => clearInterval(timer)
-  }, [slides.length])
+  // Default: a still picture, like Iconic Rome, but not the one Iconic Rome uses (carousel1.jpg).
+  const background = image || "/images/carousel2.jpg"
 
   // Handle outside click to close suggestions
   useEffect(() => {
@@ -109,17 +96,9 @@ export default function HeroCarousel({ image = "" }: { image?: string }) {
   return (
     <section className="relative z-20 w-full">
       <div className="relative min-h-[570px] sm:min-h-[620px] lg:min-h-[650px]">
-        {/* Background: the admin's hero picture, or the rotating slides */}
+        {/* Background: the admin's hero picture, or the built-in one */}
         <div className="absolute inset-0 overflow-hidden">
-          {slides.map((slide, index) => (
-            <img
-              key={slide.image}
-              src={slide.image}
-              alt={slide.alt}
-              aria-hidden={index !== currentSlide}
-              className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-1000 ${index === currentSlide ? "opacity-100" : "opacity-0"}`}
-            />
-          ))}
+          <img src={background} alt="Rome" className="absolute inset-0 h-full w-full object-cover" />
           <div className="absolute inset-0 bg-[linear-gradient(180deg,rgba(0,0,0,.55),rgba(0,0,0,.3)_47%,rgba(0,0,0,.55))]" />
         </div>
 

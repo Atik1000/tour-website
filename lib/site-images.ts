@@ -2,7 +2,7 @@ import { API_BASE_URL } from "@/services/authService"
 import { mediaUrl } from "@/lib/media"
 
 export interface HomepageImages {
-    /** Hero background; "" = the built-in slides. */
+    /** Hero background; "" = the built-in picture. */
     hero: string
     /** Picture that replaces the CTA video; "" = keep the video. */
     cta: string

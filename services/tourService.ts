@@ -4,6 +4,8 @@ export interface TourImage {
     id: number;
     file: string;
     status: string;
+    /** The API returns images in this order; the first one is the cover. */
+    sort_order?: number;
 }
 
 export interface TourLocation {
@@ -81,7 +83,6 @@ export function tourDurationLabel(tour?: Pick<TourPlan, "duration_label" | "dura
     };
     const lo = toNumber(tour.duration_hours_min) ?? toNumber(tour.duration_hours_max);
     const hi = toNumber(tour.duration_hours_max) ?? toNumber(tour.duration_hours_min);
-    // Numbers win over the API's ready-made label, which shows decimals ("2 - 2.5 hours").
     if (lo === null || hi === null) return tour.duration_label || "";
     const a = formatHoursMinutes(Math.min(lo, hi));
     const b = formatHoursMinutes(Math.max(lo, hi));
@@ -102,6 +103,8 @@ export interface TourFilterParams {
     price_adult_min?: number;
     price_adult_max?: number;
     search?: string;
+    /** yyyy-MM-dd: only tours with a bookable time on this day (filtered by the API, before paging). */
+    date?: string;
 }
 
 export async function getTourPlans(params: TourFilterParams = {}): Promise<TourPlanResponse> {
@@ -115,6 +118,7 @@ export async function getTourPlans(params: TourFilterParams = {}): Promise<TourP
     if (params.price_adult_min !== undefined) queryParams.append("price_adult_min", params.price_adult_min.toString());
     if (params.price_adult_max !== undefined) queryParams.append("price_adult_max", params.price_adult_max.toString());
     if (params.search) queryParams.append("search", params.search);
+    if (params.date) queryParams.append("date", params.date);
 
     const response = await fetch(`${API_BASE_URL}/tour/plan/?${queryParams.toString()}`, {
         method: "GET",
@@ -174,34 +178,58 @@ export interface TourDateResponse {
     results: TourDate[];
 }
 
-export async function getTourDates(tourId: number | string): Promise<TourDateResponse> {
-    const response = await fetch(`${API_BASE_URL}/tour/plan/date/${tourId}`, {
-        method: "GET",
-        headers: {
-            "Content-Type": "application/json",
-        },
-    });
+interface Paginated<T> {
+    count: number;
+    next: string | null;
+    previous: string | null;
+    results: T[];
+}
 
-    if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        let errorMessage = "Failed to fetch tour dates";
-        if (errorData.non_field_errors && Array.isArray(errorData.non_field_errors)) {
-            errorMessage = errorData.non_field_errors[0];
-        } else {
-            errorMessage = errorData.message || errorMessage;
+/**
+ * Every page of a paginated list, merged. The API returns 20 rows per page and has no
+ * page-size option, so reading only the first page hides all later dates.
+ * Any failed page rejects: a partial list would look like dates that were removed.
+ */
+async function fetchAllPages<T>(path: string, errorFallback: string): Promise<Paginated<T>> {
+    const fetchPage = async (page: number): Promise<Paginated<T>> => {
+        const response = await fetch(`${API_BASE_URL}${path}${page > 1 ? `?page=${page}` : ""}`, {
+            method: "GET",
+            headers: {
+                "Content-Type": "application/json",
+            },
+        });
+        if (!response.ok) {
+            const errorData = await response.json().catch(() => ({}));
+            if (errorData.non_field_errors && Array.isArray(errorData.non_field_errors)) {
+                throw new Error(errorData.non_field_errors[0]);
+            }
+            throw new Error(errorData.message || errorFallback);
         }
-        throw new Error(errorMessage);
-    }
+        return response.json();
+    };
 
+    const first = await fetchPage(1);
+    const firstResults = first.results || [];
+    if (!first.next || firstResults.length === 0) return { ...first, results: firstResults };
+
+    const pageCount = Math.ceil(first.count / firstResults.length);
+    const rest = await Promise.all(
+        Array.from({ length: pageCount - 1 }, (_, i) => fetchPage(i + 2))
+    );
+    return { ...first, next: null, results: [firstResults, ...rest.map(r => r.results || [])].flat() };
+}
+
+/** All dates of a tour that can be booked. */
+export async function getTourDates(tourId: number | string): Promise<TourDateResponse> {
+    const data = await fetchAllPages<TourDate>(`/tour/plan/date/${tourId}`, "Failed to fetch tour dates");
     // A date paused by an admin is not offered at all.
-    const data: TourDateResponse = await response.json();
-    return { ...data, results: (data.results || []).filter(date => date.is_active !== false) };
+    return { ...data, results: data.results.filter(date => date.is_active !== false) };
 }
 
 export interface TourTimeSlot {
     id: number;
     start_time: string;
-    end_time: string;
+    end_time: string | null;
     available_adults: number;
     available_children: number;
     available_infants: number;
@@ -221,34 +249,43 @@ export interface TourTimeSlotResponse {
 }
 
 export async function getTourTimeSlots(tourDateId: number | string): Promise<TourTimeSlotResponse> {
-    const response = await fetch(`${API_BASE_URL}/tour/plan/date/time/${tourDateId}`, {
-        method: "GET",
-        headers: {
-            "Content-Type": "application/json",
-        },
-    });
-
-    if (!response.ok) {
-        const errorData = await response.json().catch(() => ({}));
-        let errorMessage = "Failed to fetch tour time slots";
-        if (errorData.non_field_errors && Array.isArray(errorData.non_field_errors)) {
-            errorMessage = errorData.non_field_errors[0];
-        } else {
-            errorMessage = errorData.message || errorMessage;
-        }
-        throw new Error(errorMessage);
-    }
+    const data = await fetchAllPages<TourTimeSlot>(`/tour/plan/date/time/${tourDateId}`, "Failed to fetch tour time slots");
 
     // Paused times, and every time of a paused date, are not offered at all.
     // Sold-out times stay listed so the page can show them as sold out.
-    const data: TourTimeSlotResponse = await response.json();
     return {
         ...data,
-        results: (data.results || []).filter(slot =>
+        results: data.results.filter(slot =>
             slot.is_active !== false &&
             !(slot.tour_date && typeof slot.tour_date === "object" && slot.tour_date.is_active === false)
         ),
     };
+}
+
+const SLOT_LOOKUP_BATCH = 10;
+
+/**
+ * The date a time slot belongs to. Cart items only carry the slot id, so the tour's
+ * dates are searched, a batch at a time. Null when the slot is no longer offered.
+ */
+export async function findTourSlot(
+    tourId: number | string,
+    slotId: number,
+): Promise<{ date: TourDate; slot: TourTimeSlot; slots: TourTimeSlot[] } | null> {
+    const dates = (await getTourDates(tourId)).results;
+    for (let i = 0; i < dates.length; i += SLOT_LOOKUP_BATCH) {
+        const batch = await Promise.all(
+            dates.slice(i, i + SLOT_LOOKUP_BATCH).map(async date => ({
+                date,
+                slots: (await getTourTimeSlots(date.id)).results,
+            }))
+        );
+        for (const { date, slots } of batch) {
+            const slot = slots.find(s => s.id === slotId);
+            if (slot) return { date, slot, slots };
+        }
+    }
+    return null;
 }
 
 export interface AddToCartPayload {
