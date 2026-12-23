@@ -13,3 +13,6 @@ services:
       - "4000:4000"       # host Nginx proxies to port 4000
     environment:
       - PORT=4000
+      # "true" shows only the "not published yet" page (see proxy.ts).
+      # Set to "false" and redeploy to open the site.
+      - SITE_UNPUBLISHED=true
